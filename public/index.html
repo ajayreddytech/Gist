@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Gist" />
+  <meta name="application-name" content="Gist" />
+  <meta name="description" content="Gist - the real news, in swipes. Daily top stories from trusted outlets, in simple words." />
+  <title>Gist - the real news, in swipes</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">G</span>
+      <div>
+        <h1>Gist</h1>
+        <p class="tagline">the real news, in swipes</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="refreshBtn" class="icon-btn" title="Refresh today's news" aria-label="Refresh today's news">&#x21bb;</button>
+      <button id="settingsBtn" class="icon-btn" title="My interests" aria-label="My interests">&#x2699;</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+
+  <main>
+    <div class="progress" id="progress"></div>
+    <section class="stage" id="stage" aria-live="polite">
+      <div class="state" id="state">Loading today's news&hellip;</div>
+    </section>
+    <div class="actions" id="actions" hidden>
+      <button id="skipBtn" class="round skip" aria-label="Skip">&#x2715;</button>
+      <button id="detailsBtn" class="round info" aria-label="Show details">i</button>
+      <button id="gotBtn" class="round got" aria-label="Got it">&#x2713;</button>
+    </div>
+    <p class="hint" id="hint">Swipe right to mark as read &middot; swipe left to skip &middot; tap a card for more</p>
+  </main>
+
+  <footer class="status" id="status"></footer>
+
+  <div class="modal" id="settings" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-head">
+        <h2 id="settingsTitle">My interests</h2>
+        <button id="closeSettings" class="icon-btn" aria-label="Close">&#x2715;</button>
+      </div>
+
+      <form id="prefsForm">
+        <fieldset>
+          <legend>Where do you want news from?</legend>
+          <div id="regionChecks" class="checks"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Topics you care about <small>(leave empty for everything)</small></legend>
+          <div id="topicChips" class="chips"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Specific things you follow <small>(comma separated, e.g. Raptors, electric cars, Punjab)</small></legend>
+          <input type="text" id="keywords" placeholder="Raptors, electric cars" maxlength="400" />
+        </fieldset>
+
+        <fieldset>
+          <legend>How many cards per region?</legend>
+          <div id="countChoices" class="radios"></div>
+        </fieldset>
+
+        <label class="switch">
+          <input type="checkbox" id="strict" />
+          <span>Only show stories that match my topics and keywords</span>
+        </label>
+
+        <div class="sheet-foot">
+          <button type="button" id="resetPrefs" class="ghost">Reset</button>
+          <button type="submit" class="primary">Save &amp; update my cards</button>
+        </div>
+      </form>
+
+      <details class="sources">
+        <summary>Where the news comes from</summary>
+        <ul id="sourceList"></ul>
+        <p class="fine">Gist only reads these outlets. Stories reported by several of them are marked "Confirmed by N sources". Reading the original story is always one tap away.</p>
+      </details>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>
