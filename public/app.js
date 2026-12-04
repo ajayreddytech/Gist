@@ -373,6 +373,21 @@ function decide(action, card, direction = 'right') {
 }
 
 // Question box under the card. It is about whichever card is on top.
+function updateAskClear() {
+  $('#askClear').hidden = !$('#askInput').value && $('#askAnswer').hidden;
+}
+
+$('#askInput').addEventListener('input', updateAskClear);
+
+// The X clears the typed question and the last answer, so a fresh question starts clean.
+$('#askClear').addEventListener('click', () => {
+  $('#askInput').value = '';
+  $('#askAnswer').hidden = true;
+  $('#askAnswer').replaceChildren();
+  updateAskClear();
+  $('#askInput').focus();
+});
+
 function updateAsk() {
   const card = topCard();
   const id = card?._item?.id || null;
@@ -382,6 +397,7 @@ function updateAsk() {
     $('#askAnswer').hidden = true;
     $('#askAnswer').textContent = '';
     $('#askInput').value = '';
+    updateAskClear();
   }
 }
 
@@ -390,6 +406,8 @@ $('#askForm').addEventListener('submit', async (e) => {
   const card = topCard();
   const question = $('#askInput').value.trim();
   if (!card || !question) return;
+  $('#askInput').value = ''; // ready for the next question; the last answer stays on screen
+  updateAskClear();
   const item = card._item;
   const out = $('#askAnswer');
   const btn = e.currentTarget.querySelector('button');

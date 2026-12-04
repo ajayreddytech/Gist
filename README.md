@@ -50,7 +50,7 @@ Gist gives every reader a finish line and a clear, trustworthy picture of the da
 ## Honest limits
 
 - Gist confirms coverage, not truth. A story being reported by several outlets is strong evidence, not proof.
-- Summaries are based on each story's headline and short description, not the full article. For anything important, read the original.
+- Summaries are based on each story's headline, short description and, where it could be read in time, the full article. Some summaries stay general when the source doesn't name the people or places. For anything important, read the original.
 - News feeds keep only recent items, so very long time frames may show fewer stories.
 - AI answers can contain mistakes. Background information is labelled, and the original story is always one tap away.
 

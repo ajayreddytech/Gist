@@ -656,3 +656,9 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .wheel-list { transform-style: preserve-3d; }
 .wheel-item { transform-origin: 50% 50%; backface-visibility: hidden; transition: transform .12s linear, opacity .12s linear; will-change: transform; }
 .wheel-item.on { font-size: 17px; }
+
+/* Question box: clear (X) button inside the field */
+.ask-field { position: relative; flex: 1; display: flex; min-width: 0; }
+.ask-field input { flex: 1; padding-right: 36px; }
+.ask-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(148,163,184,.18); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+.ask-clear:hover { color: var(--ink-strong, #e5e7eb); background: rgba(148,163,184,.3); }
