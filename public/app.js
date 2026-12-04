@@ -1,5 +1,5 @@
 // Gist front end: region tabs, the swipe card stack, interests, and the account panel.
-import { DEFAULT_PREFS, COUNT_CHOICES, MAX_COUNT, MUST_KNOW_ID, TIMEFRAMES, sanitizePrefs, selectCards } from './select.js';
+import { DEFAULT_PREFS, MAX_COUNT, MUST_KNOW_ID, sanitizePrefs, selectCards } from './select.js';
 import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudPrefs, saveCloudPrefs } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -220,11 +220,10 @@ function renderStage() {
   const total = feed.items.length;
   const stack = unseenItems(state.current);
   const readCount = feed.items.filter((i) => isRead(i.id)).length;
-  const skipCount = total - stack.length - readCount;
   const note = feed.available < state.prefs.count && feed.available > 0 && hasFilters()
     ? ` · only ${feed.available} matched today`
     : '';
-  $('#progress').textContent = total ? `${readCount} read · ${skipCount} skipped · ${regionLabel(state.current)}${note}` : '';
+  $('#progress').textContent = total ? `${readCount} read · ${regionLabel(state.current)}${note}` : '';
 
   if (!total) {
     const msg = hasFilters()
@@ -300,7 +299,6 @@ function cardEl(item, depth) {
     "data-id": item.id,
   }, [
     el("span", { class: "stamp read", text: "GOT IT" }),
-    el("span", { class: "stamp skip", text: "SKIP" }),
     el("h2", { class: "headline", text: s.headline || item.title }),
     el("div", { class: "body" }, [
       el("p", { text: s.whatHappened || "Tap \"Read original\" to see the full story." }),
@@ -328,7 +326,6 @@ function attachSwipe(card) {
   const THRESHOLD = 110;
 
   const stampRead = card.querySelector('.stamp.read');
-  const stampSkip = card.querySelector('.stamp.skip');
 
   card.addEventListener('pointerdown', (e) => {
     if (e.target.closest('a')) return;
@@ -346,8 +343,7 @@ function attachSwipe(card) {
     if (Math.abs(dx) > 6) moved = true;
     card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
     const strength = Math.min(1, Math.abs(dx) / THRESHOLD);
-    stampRead.style.opacity = dx > 0 ? strength : 0;
-    stampSkip.style.opacity = dx < 0 ? strength : 0;
+    stampRead.style.opacity = strength;
   });
 
   const end = () => {
@@ -355,11 +351,10 @@ function attachSwipe(card) {
     dragging = false;
     card.classList.remove('dragging');
     if (Math.abs(dx) > THRESHOLD) {
-      decide(dx > 0 ? 'read' : 'skip', card);
+      decide('read', card, dx > 0 ? 'right' : 'left');
     } else {
       card.style.transform = '';
       stampRead.style.opacity = 0;
-      stampSkip.style.opacity = 0;
     }
   };
   card.addEventListener('pointerup', end);
@@ -367,11 +362,11 @@ function attachSwipe(card) {
 }
 
 
-function decide(action, card) {
+function decide(action, card, direction = 'right') {
   if (busy) return;
   busy = true;
   markSeen(card._item.id, action);
-  card.classList.add(action === 'read' ? 'gone-right' : 'gone-left');
+  card.classList.add(direction === 'right' ? 'gone-right' : 'gone-left');
   setTimeout(() => {
     busy = false;
     renderTabs();
@@ -429,8 +424,8 @@ function topCard() {
 
 document.addEventListener("keydown", (e) => {
   if (!$("#settings").hidden) return;
-  if (e.key === "ArrowRight") { const c = topCard(); if (c) decide("read", c); }
-  if (e.key === "ArrowLeft") { const c = topCard(); if (c) decide("skip", c); }
+  if (e.key === "ArrowRight") { const c = topCard(); if (c) decide("read", c, "right"); }
+  if (e.key === "ArrowLeft") { const c = topCard(); if (c) decide("read", c, "left"); }
 });
 
 // ---------- status ----------
@@ -523,24 +518,7 @@ function buildSettings() {
   $('#topicChips').replaceChildren(...topicButtons);
 
 
-  const isCustom = !COUNT_CHOICES.includes(draft.count);
-  $('#countChoices').replaceChildren(
-    ...COUNT_CHOICES.map((n) => el('label', {}, [
-      el('input', { type: 'radio', name: 'count', value: n, checked: draft.count === n }),
-      `${n}`,
-    ])),
-    el('label', {}, [
-      el('input', { type: 'radio', name: 'count', value: 'custom', checked: isCustom }),
-      'Other',
-    ]),
-  );
-  $('#customCount').value = isCustom ? draft.count : '';
-  $('#timeFrame').replaceChildren(...TIMEFRAMES.map((t) => el('option', {
-    value: t.hours,
-    selected: draft.hours === t.hours,
-    text: t.label,
-  })));
-  $('#customCount').max = MAX_COUNT;
+  buildWheels();
 
   $('#sourceList').replaceChildren(...state.meta.sources.map((s) => el('li', {}, [
     el('strong', { text: s.name }),
@@ -553,11 +531,81 @@ function toggleChip(btn) {
   btn.setAttribute('aria-pressed', String(pressed));
 }
 
+// ---------- scroll wheels (time frame and card count) ----------
+const WHEEL_ITEM = 44;
+const UNITS = [
+  { id: 'day', label: 'Day', hours: 24, max: 365 },
+  { id: 'week', label: 'Week', hours: 168, max: 52 },
+  { id: 'month', label: 'Month', hours: 720, max: 12 },
+  { id: 'year', label: 'Year', hours: 8760, max: 1 },
+];
+let timeNumber = null, timeUnit = null, countWheel = null;
+
+// A simple rolling picker: scroll to pick a value; the centre item is the one selected.
+function makeWheel(container, values, current, format, onChange) {
+  const list = el('div', { class: 'wheel-list' }, values.map((v) => el('div', { class: 'wheel-item', text: format(v) })));
+  container.replaceChildren(el('div', { class: 'wheel' }, list));
+  const api = {
+    value: current,
+    sync() {
+      const i = Math.max(0, values.indexOf(api.value));
+      list.scrollTop = i * WHEEL_ITEM;
+      mark(i);
+    },
+  };
+  const mark = (i) => list.querySelectorAll('.wheel-item').forEach((n, j) => n.classList.toggle('on', j === i));
+  list.addEventListener('scroll', () => {
+    const i = Math.min(values.length - 1, Math.max(0, Math.round(list.scrollTop / WHEEL_ITEM)));
+    mark(i);
+    if (values[i] !== api.value) {
+      api.value = values[i];
+      if (onChange) onChange(values[i]);
+    }
+  });
+  return api;
+}
+
+function numberWheel(max, current) {
+  const values = Array.from({ length: max }, (_, i) => i + 1);
+  return makeWheel($('#timeNumber'), values, Math.min(current, max), String, null);
+}
+
+function unitFor(hours) {
+  return UNITS.find((u) => hours % u.hours === 0 && hours / u.hours <= u.max) || UNITS[0];
+}
+
+function buildWheels() {
+  const unit = unitFor(draft.hours);
+  const n = Math.max(1, Math.round(draft.hours / unit.hours));
+  timeUnit = makeWheel($('#timeUnit'), UNITS.map((u) => u.id), unit.id,
+    (id) => UNITS.find((u) => u.id === id).label,
+    (id) => {
+      const u = UNITS.find((x) => x.id === id);
+      timeNumber = numberWheel(u.max, Math.round((timeNumber?.value || 1)));
+      timeNumber.value = Math.min(timeNumber.value, u.max);
+      timeNumber.sync();
+    });
+  timeNumber = numberWheel(unit.max, n);
+  countWheel = makeWheel($('#countWheel'), Array.from({ length: MAX_COUNT }, (_, i) => i + 1), draft.count, String, null);
+}
+
+function timeHours() {
+  const u = UNITS.find((x) => x.id === timeUnit.value);
+  return timeNumber.value * u.hours;
+}
+
+function syncWheels() {
+  timeUnit?.sync();
+  timeNumber?.sync();
+  countWheel?.sync();
+}
+
 function openSettings() {
   document.body.classList.add("settings-open");
   renderAccount();
   buildSettings();
   $('#settings').hidden = false;
+  requestAnimationFrame(syncWheels);
 }
 
 function closeSettings() {
@@ -574,10 +622,6 @@ $('#resetPrefs').addEventListener('click', () => {
   buildSettings();
 });
 
-$('#customCount').addEventListener('focus', () => {
-  const custom = document.querySelector('input[name="count"][value="custom"]');
-  if (custom) custom.checked = true;
-});
 
 $('#prefsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -585,20 +629,14 @@ $('#prefsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   const regions = [...draft.regions];
   const topics = [...e.currentTarget.querySelectorAll('[data-topic][aria-pressed="true"]')].map((c) => c.dataset.topic);
-  const choice = e.currentTarget.querySelector('input[name="count"]:checked')?.value;
-  const count = choice === 'custom' ? Number($('#customCount').value) : Number(choice);
+  const count = countWheel.value;
   if (!regions.length) {
     alert('Pick at least one region.');
     btn.disabled = false;
     return;
   }
-  if (choice === 'custom' && !(count >= 1 && count <= MAX_COUNT)) {
-    alert(`Enter a number from 1 to ${MAX_COUNT} for your custom count.`);
-    btn.disabled = false;
-    return;
-  }
   try {
-    const hours = Number($('#timeFrame').value);
+    const hours = timeHours();
     await savePrefs({ regions, topics, count, hours });
     await loadNews(); // fetch the cards again so they match the new settings
     closeSettings();

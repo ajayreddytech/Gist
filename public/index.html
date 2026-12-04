@@ -38,9 +38,9 @@
     <section class="stage" id="stage" aria-live="polite">
       <div class="state" id="state">Loading today's news&hellip;</div>
     </section>
-    <p class="hint" id="hint">Swipe right to read &middot; swipe left to skip</p>
+    <p class="hint" id="hint">Swipe to mark a story as read</p>
     <form id="askForm" class="ask" hidden>
-      <input id="askInput" type="text" maxlength="400" placeholder="Ask anything about this story…" autocomplete="off" />
+      <input id="askInput" type="text" maxlength="400" placeholder="Ask anything about this news…" autocomplete="off" />
       <button class="primary" type="submit">Ask</button>
     </form>
     <div id="askAnswer" class="ask-answer" hidden></div>
@@ -71,8 +71,11 @@
 
         <section class="panel">
           <h3 class="sec-title">Time Frame</h3>
-          <p class="sec-sub">How far back the stories can go.</p>
-          <select id="timeFrame" class="search"></select>
+          <p class="sec-sub">Scroll to pick how far back the stories can go.</p>
+          <div class="wheel-row">
+            <div id="timeNumber" class="wheel-col"></div>
+            <div id="timeUnit" class="wheel-col"></div>
+          </div>
         </section>
 
         <details class="panel fold" id="topicPanel">
@@ -85,9 +88,9 @@
         </details>
 
         <section class="panel space-below">
-          <h3 class="sec-title">Cards per region</h3>
-          <div id="countChoices" class="segments"></div>
-          <input type="number" id="customCount" class="search small" min="1" max="50" placeholder="Custom number, 1 to 50" inputmode="numeric" />
+          <h3 class="sec-title">Cards</h3>
+          <p class="sec-sub">Scroll to pick how many cards you see in each place.</p>
+          <div id="countWheel" class="wheel-col wide"></div>
         </section>
 
         <div class="sheet-foot">

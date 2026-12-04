@@ -21,9 +21,10 @@ export const TIMEFRAMES = [
 export const COUNT_CHOICES = [5, 10, 15, 20];
 export const MAX_COUNT = 50;
 
+// Any whole number of hours from 1 to one year is allowed (the wheels build it from days, weeks, months, years).
 export function normalizeHours(value) {
   const h = Number(value);
-  return TIMEFRAMES.some((t) => t.hours === h) ? h : 48;
+  return Number.isInteger(h) && h >= 1 && h <= 8760 ? h : 48;
 }
 
 export const DEFAULT_PREFS = {

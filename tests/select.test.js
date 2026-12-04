@@ -55,6 +55,7 @@ test('defaults cover Canada, Toronto, India and World', () => {
 
 test('time frame is kept only if it is one of the allowed choices', () => {
   assert.equal(sanitizePrefs({ hours: 168 }, { regionIds, topicIds }).hours, 168);
-  assert.equal(sanitizePrefs({ hours: 7 }, { regionIds, topicIds }).hours, 48);
+  assert.equal(sanitizePrefs({ hours: 336 }, { regionIds, topicIds }).hours, 336);
+  assert.equal(sanitizePrefs({ hours: 8761 }, { regionIds, topicIds }).hours, 48);
   assert.equal(sanitizePrefs({}, { regionIds, topicIds }).hours, 48);
 });

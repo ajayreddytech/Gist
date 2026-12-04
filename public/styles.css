@@ -618,3 +618,22 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .stamp.skip { color: var(--red); border-color: var(--red); background: none; }
 .state, .empty, .emptyState { color: var(--muted); }
 .select option, select.search option, .ask option { background: #12161e; color: var(--ink); }
+
+/* Scroll wheels */
+.wheel-row { display: flex; gap: 10px; }
+.wheel-col { flex: 1; min-width: 0; }
+.wheel-col.wide { width: 100%; }
+.wheel { position: relative; height: 132px; border-radius: 14px; background: rgba(7,11,31,.5); border: 1px solid var(--line); overflow: hidden; }
+.wheel::before, .wheel::after { content: ""; position: absolute; left: 0; right: 0; height: 44px; pointer-events: none; z-index: 1; }
+.wheel::before { top: 0; background: linear-gradient(180deg, var(--card), transparent); }
+.wheel::after { bottom: 0; background: linear-gradient(0deg, var(--card), transparent); }
+.wheel-list { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 44px 0; scrollbar-width: none; overscroll-behavior: contain; }
+.wheel-list::-webkit-scrollbar { display: none; }
+.wheel-item { height: 44px; line-height: 44px; text-align: center; font-size: 17px; color: var(--muted); scroll-snap-align: center; user-select: none; }
+.wheel-item.on { color: var(--ink-strong); font-weight: 700; font-size: 19px; }
+
+/* Floating bar: the code on top, the card count below it */
+.tab { flex-direction: column; height: auto; min-height: 56px; padding: 6px 12px; gap: 2px; }
+.tab.is-open { padding: 6px 12px; }
+.tab-icon.code { font-size: 13px; line-height: 1.1; min-width: 0; width: auto; }
+.tab .n { margin: 0; min-width: 0; height: auto; padding: 1px 7px; font-size: 11px; }
