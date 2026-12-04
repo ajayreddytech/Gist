@@ -1,6 +1,6 @@
 // Gist service worker: caches the app shell so it opens offline and installs as a PWA.
 // News data (/api/*) always goes to the network so cards stay fresh.
-const CACHE = 'gist-shell-v2';
+const CACHE = 'gist-shell-v3';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/favicon-32.png', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

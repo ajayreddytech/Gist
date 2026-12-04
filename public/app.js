@@ -16,7 +16,7 @@ const state = {
   prefs: null,       // the reader's current choices
   current: null,     // region tab currently shown
   user: null,        // signed-in user, or null
-  seen: loadSeen(),  // { date, ids: [] } of stories already swiped today
+  seen: loadSeen(),  // { date, ids: [], read: [] } of stories already swiped today
 };
 
 // ---------- small helpers ----------
@@ -35,9 +35,9 @@ function el(tag, attrs = {}, children = []) {
 
 function loadSeen() {
   try {
-    return JSON.parse(localStorage.getItem(SEEN_KEY)) || { date: null, ids: [] };
+    return JSON.parse(localStorage.getItem(SEEN_KEY)) || { date: null, ids: [], read: [] };
   } catch {
-    return { date: null, ids: [] };
+    return { date: null, ids: [], read: [] };
   }
 }
 
@@ -49,9 +49,15 @@ function isSeen(id) {
   return state.seen.date === state.date && state.seen.ids.includes(id);
 }
 
-function markSeen(id) {
-  if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [] };
+function isRead(id) {
+  return state.seen.date === state.date && (state.seen.read || []).includes(id);
+}
+
+function markSeen(id, action) {
+  if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [], read: [] };
+  if (!state.seen.read) state.seen.read = [];
   if (!state.seen.ids.includes(id)) state.seen.ids.push(id);
+  if (action === 'read' && !state.seen.read.includes(id)) state.seen.read.push(id);
   saveSeen();
 }
 
@@ -128,7 +134,7 @@ async function loadNews() {
     state.generatedAt = feed.generatedAt;
     state.summaryMode = feed.summaryMode;
     state.errors = feed.errors || [];
-    if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [] };
+    if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [], read: [] };
     saveSeen();
   } catch (err) {
     setState(`Could not load the news: ${err.message}`, true);
@@ -213,11 +219,12 @@ function renderStage() {
   const feed = feedFor(state.current);
   const total = feed.items.length;
   const stack = unseenItems(state.current);
-  const readCount = total - stack.length;
+  const readCount = feed.items.filter((i) => isRead(i.id)).length;
+  const skipCount = total - stack.length - readCount;
   const note = feed.available < state.prefs.count && feed.available > 0 && hasFilters()
     ? ` · only ${feed.available} matched today`
     : '';
-  $('#progress').textContent = total ? `${readCount} of ${total} read · ${regionLabel(state.current)}${note}` : '';
+  $('#progress').textContent = total ? `${readCount} read · ${skipCount} skipped · ${regionLabel(state.current)}${note}` : '';
 
   if (!total) {
     const msg = hasFilters()
@@ -241,6 +248,7 @@ function renderStage() {
   stage.replaceChildren(...cards);
   fitStage();
   attachSwipe(stage.lastElementChild);
+  updateAsk();
 }
 
 // Size the stage to the top card, so short stories stay small and long ones get room.
@@ -271,14 +279,14 @@ function emptyState(icon, title, text, restart = false) {
 }
 
 function restartToday() {
-  state.seen = { date: state.date, ids: [] };
+  state.seen = { date: state.date, ids: [], read: [] };
   saveSeen();
   renderTabs();
   renderStage();
 }
 
 // One accent colour per place, so cards and chips look distinct from each other.
-const PALETTE = ["#3b82f6", "#60a5fa", "#93c5fd", "#1d4ed8", "#38bdf8", "#818cf8", "#22d3ee", "#0ea5e9"];
+const PALETTE = ["#5b7ba6", "#6b7f99", "#7a8fa8", "#56698a", "#6c8aa0", "#7d7fa6", "#5f8a8a", "#6a7a92"];
 function accentFor(key) {
   let h = 0;
   for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -362,7 +370,7 @@ function attachSwipe(card) {
 function decide(action, card) {
   if (busy) return;
   busy = true;
-  markSeen(card._item.id);
+  markSeen(card._item.id, action);
   card.classList.add(action === 'read' ? 'gone-right' : 'gone-left');
   setTimeout(() => {
     busy = false;
@@ -370,6 +378,49 @@ function decide(action, card) {
     renderStage();
   }, 320);
 }
+
+// Question box under the card. It is about whichever card is on top.
+function updateAsk() {
+  const card = topCard();
+  const id = card?._item?.id || null;
+  $('#askForm').hidden = !card;
+  if (state.askFor !== id) {
+    state.askFor = id;
+    $('#askAnswer').hidden = true;
+    $('#askAnswer').textContent = '';
+    $('#askInput').value = '';
+  }
+}
+
+$('#askForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const card = topCard();
+  const question = $('#askInput').value.trim();
+  if (!card || !question) return;
+  const item = card._item;
+  const out = $('#askAnswer');
+  const btn = e.currentTarget.querySelector('button');
+  out.hidden = false;
+  out.textContent = 'Thinking…';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        question,
+        story: { id: item.id, title: item.title, description: item.description, outlets: item.outlets, link: item.link, summary: item.summary },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not answer');
+    out.textContent = data.answer;
+  } catch (err) {
+    out.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 function topCard() {
   const cards = $('#stage').querySelectorAll('.card:not(.behind):not(.behind2)');

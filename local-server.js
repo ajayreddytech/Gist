@@ -7,7 +7,8 @@ import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getPool, todayKey } from './lib/store.js';
 import { metaPayload, newsPayload, refreshPayload } from './lib/api.js';
-import { sendJson } from './lib/http.js';
+import { sendJson, readJson } from './lib/http.js';
+import { askAboutStory } from './lib/ask.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -20,6 +21,12 @@ async function handleApi(req, res, url) {
     if (req.method === 'GET' && url.pathname === '/api/meta') return sendJson(res, 200, metaPayload());
     if (req.method === 'GET' && url.pathname === '/api/news') return sendJson(res, 200, await newsPayload(Number(url.searchParams.get('hours'))));
     if (req.method === 'POST' && url.pathname === '/api/refresh') return sendJson(res, 200, await refreshPayload());
+    if (req.method === 'POST' && url.pathname === '/api/ask') {
+      const { story, question } = await readJson(req);
+      const q = String(question || '').trim().slice(0, 400);
+      if (!q) return sendJson(res, 400, { error: 'Type a question first.' });
+      return sendJson(res, 200, await askAboutStory(story, q));
+    }
     return sendJson(res, 404, { error: 'Not found' });
   } catch (err) {
     console.error('[gist] request error:', err);

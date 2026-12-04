@@ -23,9 +23,7 @@
   <header class="top">
     <div class="brand">
       <img class="logo" src="icon-192.png" alt="" width="46" height="46" />
-      <div>
-        <h1>Gist</h1>
-      </div>
+
     </div>
     <div class="top-actions">
       <button id="refreshBtn" class="icon-btn" title="Refresh today's news" aria-label="Refresh today's news">&#x21bb;</button>
@@ -41,6 +39,11 @@
       <div class="state" id="state">Loading today's news&hellip;</div>
     </section>
     <p class="hint" id="hint">Swipe right to read &middot; swipe left to skip</p>
+    <form id="askForm" class="ask" hidden>
+      <input id="askInput" type="text" maxlength="400" placeholder="Ask anything about this story…" autocomplete="off" />
+      <button class="primary" type="submit">Ask</button>
+    </form>
+    <div id="askAnswer" class="ask-answer" hidden></div>
   </main>
 
   <footer class="status" id="status"></footer>
