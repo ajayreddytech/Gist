@@ -37,7 +37,7 @@ Requires Node.js 18 or newer. No packages to install.
 ```bash
 git clone https://github.com/ajayreddytech/Gist.git
 cd Gist
-node server.js
+node local-server.js
 ```
 
 Open http://localhost:3000.
@@ -45,8 +45,8 @@ Open http://localhost:3000.
 For AI-simplified summaries, set a free Google Gemini key first:
 
 ```bash
-GEMINI_API_KEY=your-key node server.js        # macOS / Linux
-$env:GEMINI_API_KEY="your-key"; node server.js # Windows PowerShell
+GEMINI_API_KEY=your-key node local-server.js        # macOS / Linux
+$env:GEMINI_API_KEY="your-key"; node local-server.js # Windows PowerShell
 ```
 
 ## Roadmap

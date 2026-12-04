@@ -4,9 +4,9 @@
   "description": "Gist - the real news, in swipes. Daily top stories from trusted outlets, in simple words, as swipe cards.",
   "type": "module",
   "private": true,
-  "main": "server.js",
+  "main": "local-server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node local-server.js",
     "test": "node --test tests/core.test.js tests/summarize.test.js tests/simplify.test.js tests/regions.test.js tests/select.test.js"
   },
   "engines": {
