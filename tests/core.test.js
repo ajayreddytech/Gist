@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parseFeed } from '../lib/rss.js';
 import { topicsFor, keywordSet, overlap } from '../lib/topics.js';
 import { SOURCES } from '../lib/sources.js';
+import { REGIONS } from '../lib/regions.js';
 
 test('parses RSS 2.0 items with CDATA, entities and dates', () => {
   const xml = `<rss><channel><item>
@@ -44,9 +45,10 @@ test('the same story from two outlets overlaps; different stories do not', () =>
   assert.ok(overlap(a, c) < 0.6);
 });
 
-test('every source has a region, a URL and a weight', () => {
+test('every source has known regions, a URL and a weight', () => {
+  const known = new Set(REGIONS.map((r) => r.id));
   for (const s of SOURCES) {
-    assert.ok(['canada', 'toronto', 'india', 'global'].includes(s.region), s.id);
+    assert.ok(s.regions.length > 0 && s.regions.every((r) => known.has(r)), s.id);
     assert.match(s.url, /^https:\/\//, s.id);
     assert.equal(typeof s.weight, 'number', s.id);
   }

@@ -42,3 +42,50 @@ test('a rejected key falls back to basic mode instead of crashing', async () => 
     delete process.env.GEMINI_API_KEY;
   }
 });
+
+test('a rate-limited model hands the batch to the next model in the chain', async () => {
+  process.env.GEMINI_API_KEY = 'test';
+  process.env.GIST_MODELS = 'model-a,model-b';
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const model = url.match(/models\/([^:]+):/)[1];
+    seen.push(model);
+    if (model === 'model-a') return new Response('{"error":"quota"}', { status: 429 });
+    const text = '[{"id":"abc","headline":"Dogs win","whatHappened":"Dogs won.","whyItMatters":""}]';
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+  };
+  try {
+    const r = await summarizeStories(stories);
+    assert.equal(r.mode, 'ai');
+    assert.deepEqual(seen, ['model-a', 'model-b']);
+    assert.equal(r.summaries.get('abc').headline, 'Dogs win');
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GIST_MODELS;
+  }
+});
+
+test('a model that does not exist is skipped for the rest of the run', async () => {
+  process.env.GEMINI_API_KEY = 'test';
+  process.env.GIST_MODELS = 'gone-model,good-model';
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const model = url.match(/models\/([^:]+):/)[1];
+    seen.push(model);
+    if (model === 'gone-model') return new Response('{"error":"not found"}', { status: 404 });
+    const text = '[{"id":"abc","headline":"Dogs win","whatHappened":"Dogs won.","whyItMatters":""}]';
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+  };
+  try {
+    const many = Array.from({ length: 13 }, (_, i) => ({ id: 's' + i, title: 'Story ' + i, description: 'x', outlets: ['NPR'] }));
+    await summarizeStories(many); // 13 stories = 2 batches
+    assert.deepEqual(seen, ['gone-model', 'good-model', 'good-model']);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GIST_MODELS;
+  }
+});

@@ -242,3 +242,18 @@ button.ghost { background: var(--card-2); color: var(--ink); border: 1px solid v
   .top button { -webkit-app-region: no-drag; app-region: no-drag; }
   .tabs { margin-top: env(titlebar-area-height, 40px); }
 }
+
+/* ---------- account, categories and custom count ---------- */
+.icon-btn.avatar { font-weight: 800; font-size: 16px; color: var(--blue-ink); background: var(--blue-soft); border-color: transparent; }
+.account-body { display: grid; gap: 14px; margin-top: 16px; font-size: 15px; }
+.account-body p { margin: 0; color: var(--ink); line-height: 1.5; }
+.account-body .who { color: var(--muted); }
+.account-body .who strong { color: var(--ink-strong); }
+button.wide { width: 100%; }
+.chip-must { border-color: #b45309; color: #fcd34d; }
+.chip-must[aria-pressed="true"] { background: #451a03; border-color: #f59e0b; color: #fde68a; }
+.badge.must { background: #78350f; color: #fde68a; }
+#customCount {
+  width: 100%; margin-top: 10px; padding: 11px 13px; border-radius: 12px;
+  border: 1px solid #334155; background: var(--card-2); color: var(--ink-strong); font-size: 15px;
+}
