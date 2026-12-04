@@ -335,6 +335,7 @@ function attachSwipe(card) {
     dx = 0;
     card.setPointerCapture(e.pointerId);
     card.classList.add('dragging');
+    card.parentElement?.classList.add('swiping');
   });
 
   card.addEventListener('pointermove', (e) => {
@@ -350,6 +351,7 @@ function attachSwipe(card) {
     if (!dragging) return;
     dragging = false;
     card.classList.remove('dragging');
+    card.parentElement?.classList.remove('swiping');
     if (Math.abs(dx) > THRESHOLD) {
       decide('read', card, dx > 0 ? 'right' : 'left');
     } else {
@@ -409,7 +411,12 @@ $('#askForm').addEventListener('submit', async (e) => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not answer');
+    out.replaceChildren();
     out.textContent = data.answer;
+    if (data.sources?.length) {
+      const list = el('ul', { class: 'ask-sources' }, data.sources.map((s) => el('li', {}, [el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', text: s.title })])));
+      out.append(list);
+    }
   } catch (err) {
     out.textContent = err.message;
   } finally {
@@ -532,7 +539,7 @@ function toggleChip(btn) {
 }
 
 // ---------- scroll wheels (time frame and card count) ----------
-const WHEEL_ITEM = 44;
+const WHEEL_ITEM = 34;
 const UNITS = [
   { id: 'day', label: 'Day', hours: 24, max: 365 },
   { id: 'week', label: 'Week', hours: 168, max: 52 },
@@ -550,13 +557,23 @@ function makeWheel(container, values, current, format, onChange) {
     sync() {
       const i = Math.max(0, values.indexOf(api.value));
       list.scrollTop = i * WHEEL_ITEM;
-      mark(i);
+      mark();
     },
   };
-  const mark = (i) => list.querySelectorAll('.wheel-item').forEach((n, j) => n.classList.toggle('on', j === i));
+  // Paints the drum effect: items tilt back and shrink as they move away from the centre.
+  const mark = () => {
+    const pos = list.scrollTop / WHEEL_ITEM;
+    [...list.children].forEach((node, j) => {
+      const d = j - pos;
+      const dist = Math.min(Math.abs(d), 3);
+      node.style.transform = `rotateX(${(-d * 26).toFixed(2)}deg) scale(${(1 - dist * 0.12).toFixed(3)})`;
+      node.style.opacity = (1 - dist * 0.42).toFixed(2);
+      node.classList.toggle('on', Math.abs(d) < 0.5);
+    });
+  };
   list.addEventListener('scroll', () => {
     const i = Math.min(values.length - 1, Math.max(0, Math.round(list.scrollTop / WHEEL_ITEM)));
-    mark(i);
+    mark();
     if (values[i] !== api.value) {
       api.value = values[i];
       if (onChange) onChange(values[i]);

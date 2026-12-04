@@ -475,7 +475,7 @@ main { padding-bottom: 96px; }
 select.search { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; cursor: pointer; }
 select.search option { background: #1b1450; color: var(--ink); }
 
-body.settings-open .tabs { opacity: 0; pointer-events: none; transition: opacity .2s; }
+body.settings-open .tabs { display: none; }
 
 /* Icons only in the floating bar (names are still read by screen readers via aria-label) */
 .tab-name { display: none; }
@@ -623,17 +623,47 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .wheel-row { display: flex; gap: 10px; }
 .wheel-col { flex: 1; min-width: 0; }
 .wheel-col.wide { width: 100%; }
-.wheel { position: relative; height: 132px; border-radius: 14px; background: rgba(7,11,31,.5); border: 1px solid var(--line); overflow: hidden; }
-.wheel::before, .wheel::after { content: ""; position: absolute; left: 0; right: 0; height: 44px; pointer-events: none; z-index: 1; }
+.wheel { position: relative; height: 102px; border-radius: 14px; background: rgba(7,11,31,.5); border: 1px solid var(--line); overflow: hidden; }
+.wheel::before, .wheel::after { content: ""; position: absolute; left: 0; right: 0; height: 34px; pointer-events: none; z-index: 1; }
 .wheel::before { top: 0; background: linear-gradient(180deg, var(--card), transparent); }
 .wheel::after { bottom: 0; background: linear-gradient(0deg, var(--card), transparent); }
-.wheel-list { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 44px 0; scrollbar-width: none; overscroll-behavior: contain; }
+.wheel-list { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 34px 0; scrollbar-width: none; overscroll-behavior: contain; }
 .wheel-list::-webkit-scrollbar { display: none; }
-.wheel-item { height: 44px; line-height: 44px; text-align: center; font-size: 17px; color: var(--muted); scroll-snap-align: center; user-select: none; }
-.wheel-item.on { color: var(--ink-strong); font-weight: 700; font-size: 19px; }
+.wheel-item { height: 34px; line-height: 34px; text-align: center; font-size: 15px; color: var(--muted); scroll-snap-align: center; user-select: none; }
+.wheel-item.on { color: var(--ink-strong); font-weight: 700; font-size: 17px; }
 
 /* Floating bar: the code on top, the card count below it */
 .tab { flex-direction: column; height: auto; min-height: 56px; padding: 6px 12px; gap: 2px; }
 .tab.is-open { padding: 6px 12px; }
 .tab-icon.code { font-size: 13px; line-height: 1.1; min-width: 0; width: auto; }
 .tab .n { margin: 0; min-width: 0; height: auto; padding: 1px 7px; font-size: 11px; }
+
+/* Floating bar, refined: evenly spaced, rounded tabs, no tap circle */
+.tabs {
+  width: auto; min-width: min(92vw, 440px); justify-content: space-evenly; gap: 4px; padding: 8px 10px;
+  -webkit-tap-highlight-color: transparent;
+}
+.tab {
+  flex: 1 1 0; min-width: 0; max-width: 96px;
+  flex-direction: column; justify-content: center; gap: 6px;
+  height: auto; min-height: 58px; padding: 9px 8px; border-radius: 16px;
+  -webkit-tap-highlight-color: transparent; outline: none;
+}
+.tab:focus-visible { outline: 2px solid rgba(147,197,253,.5); outline-offset: 2px; }
+.tab:active, .tab:focus { box-shadow: none; }
+.tab.is-open, .tab[aria-selected="true"] { border-radius: 16px; }
+.tab-icon.code { font-size: 14px; font-weight: 700; letter-spacing: .08em; line-height: 1; }
+.tab .n { margin: 0; padding: 2px 8px; font-size: 11px; line-height: 1.2; }
+
+/* The card behind stays hidden until a swipe starts */
+.card.behind { opacity: 0; visibility: hidden; filter: none; }
+.stage.swiping .card.behind { opacity: .8; visibility: visible; filter: brightness(.72); }
+.ask-sources { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+.ask-sources li { margin: 3px 0; }
+.ask-sources a { color: var(--blue-ink); }
+
+/* Drum-style wheels: items curve away from the centre line */
+.wheel { perspective: 420px; }
+.wheel-list { transform-style: preserve-3d; }
+.wheel-item { transform-origin: 50% 50%; backface-visibility: hidden; transition: transform .12s linear, opacity .12s linear; will-change: transform; }
+.wheel-item.on { font-size: 17px; }
