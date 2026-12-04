@@ -1,10 +1,9 @@
 // Gist front end: region tabs, the swipe card stack, interests, and the account panel.
 import { DEFAULT_PREFS, MAX_COUNT, MUST_KNOW_ID, sanitizePrefs, selectCards } from './select.js';
-import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudPrefs, saveCloudPrefs } from './account.js';
+import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudUser, saveCloudUser } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
-const SEEN_KEY = 'gist-seen-v1';
-const PREFS_KEY = 'gist-prefs-v2';
+// Nothing is kept on the device. Settings and read state live in the reader's account (Firestore).
 
 const state = {
   meta: null,
@@ -16,7 +15,7 @@ const state = {
   prefs: null,       // the reader's current choices
   current: null,     // region tab currently shown
   user: null,        // signed-in user, or null
-  seen: loadSeen(),  // { date, ids: [], read: [] } of stories already swiped today
+  seen: { date: null, ids: [], read: [] },  // stories already swiped today (saved to the account when signed in)
 };
 
 // ---------- small helpers ----------
@@ -33,16 +32,8 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function loadSeen() {
-  try {
-    return JSON.parse(localStorage.getItem(SEEN_KEY)) || { date: null, ids: [], read: [] };
-  } catch {
-    return { date: null, ids: [], read: [] };
-  }
-}
-
 function saveSeen() {
-  localStorage.setItem(SEEN_KEY, JSON.stringify(state.seen));
+  if (state.user) saveCloudUser(state.user.uid, { seen: state.seen }).catch((err) => console.error('[gist] seen not saved', err));
 }
 
 function isSeen(id) {
@@ -91,27 +82,20 @@ function topicIds() {
 }
 
 // ---------- preferences ----------
-function loadLocalPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY));
-  } catch {
-    return null;
-  }
-}
 
 function applyPrefs(raw) {
   state.prefs = sanitizePrefs(raw, { regionIds: regionIds(), topicIds: topicIds() });
   if (!state.prefs.regions.length) state.prefs.regions = DEFAULT_PREFS.regions.filter((r) => regionIds().includes(r));
-  localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
 }
 
 async function savePrefs(next) {
   applyPrefs(next);
   if (state.user) {
     try {
-      await saveCloudPrefs(state.user.uid, state.prefs);
+      await saveCloudUser(state.user.uid, { prefs: state.prefs });
     } catch (err) {
-      alert(`Saved on this device, but could not sync to your account: ${err.message}`);
+      console.error('[gist] prefs not saved', err);
+      alert(`Could not save your settings to your account: ${err.message}`);
     }
   }
 }
@@ -119,7 +103,7 @@ async function savePrefs(next) {
 // ---------- loading ----------
 async function init() {
   state.meta = await api('/api/meta');
-  applyPrefs(loadLocalPrefs() || DEFAULT_PREFS);
+  applyPrefs(DEFAULT_PREFS);
   await loadNews();
   await startAccount();
 }
@@ -145,8 +129,10 @@ async function loadNews() {
   renderStatus();
 }
 
+// Places in the order the reader arranged them in the floating bar.
 function shownRegions() {
-  return state.meta.regions.map((r) => r.id).filter((id) => state.prefs.regions.includes(id));
+  const known = new Set(state.meta.regions.map((r) => r.id));
+  return state.prefs.regions.filter((id) => known.has(id));
 }
 
 function feedFor(region) {
@@ -170,6 +156,91 @@ function regionIcon(id) {
   return REGION_CODES[id] || id.slice(0, 3).toUpperCase();
 }
 
+// ---------- reorder the floating bar: press and hold, then drag ----------
+const HOLD_MS = 280;
+let holdTimer = null;
+let cancelHold = null;
+let drag = null; // { tab, grab } while a tab is being dragged
+let suppressClick = false;
+
+function stopHoldListeners() {
+  window.removeEventListener('pointermove', cancelHold);
+  window.removeEventListener('pointerup', cancelHold);
+  window.removeEventListener('pointercancel', cancelHold);
+}
+
+function startPress(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const tab = e.currentTarget;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const grab = e.clientX - tab.getBoundingClientRect().left;
+  clearTimeout(holdTimer);
+  stopHoldListeners();
+  cancelHold = (ev) => {
+    // Moving before the hold finishes means a tap or scroll, not a reorder.
+    if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+      clearTimeout(holdTimer);
+      stopHoldListeners();
+    }
+  };
+  window.addEventListener('pointermove', cancelHold);
+  window.addEventListener('pointerup', cancelHold);
+  window.addEventListener('pointercancel', cancelHold);
+  holdTimer = setTimeout(() => {
+    stopHoldListeners();
+    beginDrag(tab, grab);
+  }, HOLD_MS);
+}
+
+function beginDrag(tab, grab) {
+  drag = { tab, grab };
+  suppressClick = true;
+  tab.classList.add('dragging');
+  if (navigator.vibrate) navigator.vibrate(12);
+  window.addEventListener('pointermove', moveDrag);
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+}
+
+function moveDrag(ev) {
+  if (!drag) return;
+  const { tab } = drag;
+  tab.style.transform = '';
+  const tabs = [...$('#tabs').querySelectorAll('.tab[data-id]')];
+  const from = tabs.indexOf(tab);
+  // Where the dragged tab's centre is decides its new slot.
+  const centre = ev.clientX - drag.grab + tab.getBoundingClientRect().width / 2;
+  const target = tabs.findIndex((t) => {
+    const r = t.getBoundingClientRect();
+    return centre >= r.left && centre < r.right;
+  });
+  if (target >= 0 && target !== from) {
+    if (target > from) tabs[target].after(tab);
+    else tabs[target].before(tab);
+  }
+  // Keep the tab under the pointer, wherever it now sits in the row.
+  const left = tab.getBoundingClientRect().left;
+  tab.style.transform = `translate3d(${ev.clientX - drag.grab - left}px, 0, 0) scale(1.06)`;
+}
+
+function endDrag() {
+  if (!drag) return;
+  const { tab } = drag;
+  drag = null;
+  window.removeEventListener('pointermove', moveDrag);
+  window.removeEventListener('pointerup', endDrag);
+  window.removeEventListener('pointercancel', endDrag);
+  tab.classList.remove('dragging');
+  tab.style.transform = '';
+  setTimeout(() => { suppressClick = false; }, 60);
+  const order = [...$('#tabs').querySelectorAll('.tab[data-id]')].map((t) => t.dataset.id);
+  const p = state.prefs;
+  if (order.join(',') === p.regions.join(',')) return;
+  savePrefs({ regions: order, topics: p.topics, count: p.count, hours: p.hours });
+  renderTabs();
+}
+
 function renderTabs() {
   const regions = shownRegions();
   if (!regions.includes(state.current)) state.current = regions[0] || null;
@@ -184,10 +255,16 @@ function renderTabs() {
     return el('button', {
       class: 'tab' + (selected ? ' is-open' : ''),
       role: 'tab',
+      'data-id': id,
+      onpointerdown: startPress,
+      oncontextmenu: (e) => e.preventDefault(),
       title: regionLabel(id),
       'aria-label': regionLabel(id),
       'aria-selected': String(selected),
-      onclick: () => { state.current = id; renderTabs(); renderStage(); renderStatus(); },
+      onclick: () => {
+        if (suppressClick) return; // the tap came at the end of a drag
+        state.current = id; renderTabs(); renderStage(); renderStatus();
+      },
     }, [
       el('span', { class: /^[A-Z]{3}$/.test(regionIcon(id)) ? 'tab-icon code' : 'tab-icon', text: regionIcon(id) }),
       el('span', { class: 'n', text: left ? `${left}` : '✓' }),
@@ -717,12 +794,15 @@ async function onAuthChange(user) {
   renderAccount();
   if (!user) return;
   try {
-    const cloud = await loadCloudPrefs(user.uid);
-    if (cloud) {
-      applyPrefs(cloud);
+    const cloud = (await loadCloudUser(user.uid)) || {};
+    const hoursBefore = state.prefs.hours;
+    if (cloud.prefs) {
+      applyPrefs(cloud.prefs);
     } else {
-      await saveCloudPrefs(user.uid, state.prefs);
+      await saveCloudUser(user.uid, { prefs: state.prefs }); // first sign-in: keep the current choices
     }
+    if (cloud.seen && cloud.seen.date === state.date) state.seen = cloud.seen;
+    if (state.prefs.hours !== hoursBefore) await loadNews(); // the saved time frame differs from the one on screen
     renderTabs();
     renderStage();
     renderStatus();

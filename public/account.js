@@ -36,12 +36,13 @@ export async function signOutUser() {
   await sdk.auth.signOut(auth);
 }
 
-// Returns the saved preferences for this user, or null if none are saved yet.
-export async function loadCloudPrefs(uid) {
+// The reader's saved settings and read state: { prefs, seen }, or null if nothing is saved yet.
+export async function loadCloudUser(uid) {
   const snap = await sdk.fs.getDoc(sdk.fs.doc(db, 'users', uid));
-  return snap.exists() ? snap.data().prefs : null;
+  return snap.exists() ? snap.data() : null;
 }
 
-export async function saveCloudPrefs(uid, prefs) {
-  await sdk.fs.setDoc(sdk.fs.doc(db, 'users', uid), { prefs, updatedAt: sdk.fs.serverTimestamp() }, { merge: true });
+// Saves part of the reader's data (prefs or seen). Other fields are kept.
+export async function saveCloudUser(uid, patch) {
+  await sdk.fs.setDoc(sdk.fs.doc(db, 'users', uid), { ...patch, updatedAt: sdk.fs.serverTimestamp() }, { merge: true });
 }

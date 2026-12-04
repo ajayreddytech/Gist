@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getPool, todayKey } from './lib/store.js';
+import { DEFAULT_PREFS } from './public/select.js';
 import { metaPayload, newsPayload, refreshPayload } from './lib/api.js';
 import { sendJson, readJson } from './lib/http.js';
 import { askAboutStory } from './lib/ask.js';
@@ -20,7 +21,8 @@ async function handleApi(req, res, url) {
   try {
     if (req.method === 'GET' && url.pathname === '/api/meta') return sendJson(res, 200, metaPayload());
     if (req.method === 'GET' && url.pathname === '/api/news') return sendJson(res, 200, await newsPayload(Number(url.searchParams.get('hours'))));
-    if (req.method === 'POST' && url.pathname === '/api/refresh') return sendJson(res, 200, await refreshPayload());
+    if (req.method === 'POST' && url.pathname === '/api/refresh') return sendJson(res, 200, await refreshPayload(Number(url.searchParams.get('hours'))));
+    if (req.method === 'GET' && url.pathname === '/api/cron') { const p = await getPool(todayKey(), { force: true, hours: DEFAULT_PREFS.hours }); return sendJson(res, 200, { ok: true, stories: p.stories.length }); }
     if (req.method === 'POST' && url.pathname === '/api/ask') {
       const { story, question } = await readJson(req);
       const q = String(question || '').trim().slice(0, 400);
