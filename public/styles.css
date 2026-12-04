@@ -127,9 +127,6 @@ main {
 .body .why { margin-top: 12px; }
 .body .why p { background: var(--card-2); border-left: 4px solid var(--blue); padding: 10px 12px; border-radius: 8px; font-size: 16px; }
 
-.details { font-size: 14px; color: var(--muted); }
-.details ul { margin: 6px 0 0; padding-left: 18px; }
-.details a { color: var(--blue-ink); }
 
 .card-foot {
   margin-top: auto; display: flex; justify-content: space-between; align-items: center;
@@ -484,10 +481,6 @@ body.settings-open .tabs { display: none; }
 .tab-icon.code { font-size: 13px; font-weight: 800; letter-spacing: .06em; width: auto; min-width: 30px; }
 .tab-icon.code { font-size: 12px; min-width: 34px; }
 
-.details { margin-top: 4px; padding: 12px 14px; border-radius: 14px; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3); }
-.details-title { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fbbf24; margin-bottom: 6px; }
-.details ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.5; color: var(--ink); }
-.details li { margin: 3px 0; }
 
 .logo { background: none !important; box-shadow: 0 8px 22px -8px rgba(124,92,255,.7) !important; animation: none !important; }
 
@@ -526,8 +519,6 @@ body::after { background: radial-gradient(circle, #93c5fd, transparent 65%); opa
 button.primary { background: var(--grad); color: #ffffff; }
 .segments label:has(input:checked) { background: var(--grad); color: #ffffff; }
 .chip[aria-pressed="true"] { color: #071426; }
-.details { background: rgba(147,197,253,.08); border-color: rgba(147,197,253,.3); }
-.details-title { color: #93c5fd; }
 .hint { color: #93c5fd; }
 .fold-note { color: #071426; }
 .sheet { background: linear-gradient(180deg, #132040 0%, #0c1530 100%); }
@@ -611,8 +602,6 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .fold-note { background: rgba(148,163,184,.12); color: var(--ink); }
 .sec-title, .account-section .sec-title { color: var(--ink-strong) !important; -webkit-text-fill-color: var(--ink-strong) !important; background: none !important; }
 .hint, .details-title, .sec-sub, .progress, .status { color: var(--muted); }
-.details { background: rgba(148,163,184,.04); border-color: var(--line); }
-.details-title { color: var(--ink); }
 .ask-answer { background: #12161e; border-color: var(--line); color: var(--ink); }
 .stamp.read { color: var(--green); border-color: var(--green); background: none; }
 .stamp.skip { color: var(--red); border-color: var(--red); background: none; }

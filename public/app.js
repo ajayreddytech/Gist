@@ -303,10 +303,6 @@ function cardEl(item, depth) {
     el("div", { class: "body" }, [
       el("p", { text: s.whatHappened || "Tap \"Read original\" to see the full story." }),
       s.whyItMatters ? el("p", { class: "why", text: s.whyItMatters }) : null,
-      s.details?.length ? el("div", { class: "details" }, [
-        el("span", { class: "details-title", text: "Good to know" }),
-        el("ul", {}, s.details.map((d) => el("li", { text: d }))),
-      ]) : null,
     ]),
     el("div", { class: "card-foot" }, [
       el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", text: "Read original →" }),
@@ -655,11 +651,9 @@ $('#prefsForm').addEventListener('submit', async (e) => {
   try {
     const hours = timeHours();
     await savePrefs({ regions, topics, count, hours });
-    await loadNews(); // fetch the cards again so they match the new settings
-    closeSettings();
+    closeSettings(); // go back to the cards straight away
     renderTabs();
-    renderStage();
-    renderStatus();
+    loadNews(); // fetch the cards for the new settings in the background (shows a loading message)
   } finally {
     btn.disabled = false;
   }
