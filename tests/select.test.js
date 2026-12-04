@@ -49,12 +49,12 @@ test('a region only shows its own stories', () => {
   assert.deepEqual(r.items.map((s) => s.id), ['c']);
 });
 
-test('keywords count as a category', () => {
-  const prefs = sanitizePrefs({ keywords: ['raptors'], count: 5 }, { regionIds, topicIds });
-  assert.equal(matchesPrefs(stories[1], prefs), true);
-  assert.equal(matchesPrefs(stories[2], prefs), false);
-});
-
 test('defaults cover Canada, Toronto, India and World', () => {
   assert.deepEqual(DEFAULT_PREFS.regions, ['canada', 'toronto', 'india', 'world']);
+});
+
+test('time frame is kept only if it is one of the allowed choices', () => {
+  assert.equal(sanitizePrefs({ hours: 168 }, { regionIds, topicIds }).hours, 168);
+  assert.equal(sanitizePrefs({ hours: 7 }, { regionIds, topicIds }).hours, 48);
+  assert.equal(sanitizePrefs({}, { regionIds, topicIds }).hours, 48);
 });

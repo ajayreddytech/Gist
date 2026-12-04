@@ -30,25 +30,6 @@ News is everywhere, but it's exhausting. Headlines are jargon-heavy, feeds never
 - **Simple-language summaries that never invent facts**, with or without AI.
 - **Regional focus**: Toronto stories are picked out of Canadian national coverage automatically.
 
-## Quick start
-
-Requires Node.js 18 or newer. No packages to install.
-
-```bash
-git clone https://github.com/ajayreddytech/Gist.git
-cd Gist
-node local-server.js
-```
-
-Open http://localhost:3000.
-
-For AI-simplified summaries, set a free Google Gemini key first:
-
-```bash
-GEMINI_API_KEY=your-key node local-server.js        # macOS / Linux
-$env:GEMINI_API_KEY="your-key"; node local-server.js # Windows PowerShell
-```
-
 ## Roadmap
 
 - One-click deployment on Vercel

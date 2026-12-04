@@ -11,7 +11,7 @@ test('without a key, falls back to basic mode', async () => {
   assert.equal(r.summaries.size, 0);
 });
 
-test('parses a Gemini response into kid-friendly summaries', async () => {
+test('parses a Gemini response into summaries', async () => {
   process.env.GEMINI_API_KEY = 'test';
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
@@ -82,7 +82,9 @@ test('a model that does not exist is skipped for the rest of the run', async () 
   try {
     const many = Array.from({ length: 13 }, (_, i) => ({ id: 's' + i, title: 'Story ' + i, description: 'x', outlets: ['NPR'] }));
     await summarizeStories(many); // 13 stories = 2 batches
-    assert.deepEqual(seen, ['gone-model', 'good-model', 'good-model']);
+    // Both batches run at once, so the missing model may be tried by each before it is marked unavailable.
+    assert.ok(seen.filter((m) => m === 'gone-model').length <= 2, 'gone-model tried at most once per batch');
+    assert.equal(seen.filter((m) => m === 'good-model').length, 2, 'each batch is answered by good-model');
   } finally {
     globalThis.fetch = realFetch;
     delete process.env.GEMINI_API_KEY;

@@ -1,19 +1,36 @@
 // Pure selection logic: which cards a reader sees. Used by the browser and by the tests.
 // Rules:
 //   - a story is shown for a region only if it belongs to that region
-//   - if any categories or keywords are chosen, ONLY matching stories are shown
+//   - if any categories are chosen, ONLY matching stories are shown
 //   - "Must-know headlines" means the story was confirmed by 2+ trusted outlets
 //   - stories are shown most important first, up to the chosen count
 
 export const MUST_KNOW_ID = 'top';
+// How far back stories may be. "hours" is what the server uses.
+export const TIMEFRAMES = [
+  { hours: 24, label: 'Past 24 hours' },
+  { hours: 48, label: 'Past 48 hours' },
+  { hours: 72, label: 'Past 3 days' },
+  { hours: 120, label: 'Past 5 days' },
+  { hours: 168, label: 'Past 1 week' },
+  { hours: 336, label: 'Past 2 weeks' },
+  { hours: 504, label: 'Past 3 weeks' },
+  { hours: 720, label: 'Past 1 month' },
+  { hours: 8760, label: 'Past 1 year' },
+];
 export const COUNT_CHOICES = [5, 10, 15, 20];
 export const MAX_COUNT = 50;
+
+export function normalizeHours(value) {
+  const h = Number(value);
+  return TIMEFRAMES.some((t) => t.hours === h) ? h : 48;
+}
 
 export const DEFAULT_PREFS = {
   regions: ['canada', 'toronto', 'india', 'world'],
   topics: [],     // empty = every category
-  keywords: [],   // words the reader follows, e.g. "Raptors", "electric cars"
   count: 5,       // cards per region
+  hours: 48,      // time frame: how far back stories may be
 };
 
 export function sanitizePrefs(input, { regionIds = [], topicIds = [] } = {}) {
@@ -23,27 +40,19 @@ export function sanitizePrefs(input, { regionIds = [], topicIds = [] } = {}) {
   const topics = Array.isArray(input?.topics)
     ? [...new Set(input.topics.filter((t) => topicIds.includes(t)))]
     : [];
-  const keywords = Array.isArray(input?.keywords)
-    ? [...new Set(input.keywords.map((k) => String(k).trim().slice(0, 40)).filter(Boolean))].slice(0, 30)
-    : [];
   let count = Math.round(Number(input?.count));
   if (!Number.isFinite(count)) count = DEFAULT_PREFS.count;
   count = Math.min(MAX_COUNT, Math.max(1, count));
-  return { regions, topics, keywords, count };
+  return { regions, topics, count, hours: normalizeHours(input?.hours) };
 }
 
 export function matchesPrefs(story, prefs) {
   const hasTopics = prefs.topics.length > 0;
-  const hasKeywords = prefs.keywords.length > 0;
-  if (!hasTopics && !hasKeywords) return true;
+  if (!hasTopics) return true;
 
   if (hasTopics) {
     if (prefs.topics.includes(MUST_KNOW_ID) && story.confirmedBy >= 2) return true;
     if (story.topics.some((t) => prefs.topics.includes(t))) return true;
-  }
-  if (hasKeywords) {
-    const text = `${story.title} ${story.description}`.toLowerCase();
-    if (prefs.keywords.some((k) => text.includes(k.toLowerCase()))) return true;
   }
   return false;
 }

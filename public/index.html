@@ -13,7 +13,8 @@
   <meta name="description" content="Gist - the real news, in swipes. Daily top stories from trusted outlets, in simple words." />
   <title>Gist - the real news, in swipes</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="favicon-64.png" type="image/png" sizes="64x64" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -21,15 +22,13 @@
 <body>
   <header class="top">
     <div class="brand">
-      <span class="logo">G</span>
+      <img class="logo" src="icon-192.png" alt="" width="46" height="46" />
       <div>
         <h1>Gist</h1>
-        <p class="tagline">the real news, in swipes</p>
       </div>
     </div>
     <div class="top-actions">
       <button id="refreshBtn" class="icon-btn" title="Refresh today's news" aria-label="Refresh today's news">&#x21bb;</button>
-      <button id="accountBtn" class="icon-btn avatar" title="Account" aria-label="Account">?</button>
       <button id="settingsBtn" class="icon-btn" title="My interests" aria-label="My interests">&#x2699;</button>
     </div>
   </header>
@@ -41,12 +40,7 @@
     <section class="stage" id="stage" aria-live="polite">
       <div class="state" id="state">Loading today's news&hellip;</div>
     </section>
-    <div class="actions" id="actions" hidden>
-      <button id="skipBtn" class="round skip" aria-label="Skip">&#x2715;</button>
-      <button id="detailsBtn" class="round info" aria-label="Show details">i</button>
-      <button id="gotBtn" class="round got" aria-label="Got it">&#x2713;</button>
-    </div>
-    <p class="hint" id="hint">Swipe right to mark as read &middot; swipe left to skip &middot; tap a card for more</p>
+    <p class="hint" id="hint">Swipe right to read &middot; swipe left to skip</p>
   </main>
 
   <footer class="status" id="status"></footer>
@@ -58,46 +52,52 @@
         <button id="closeSettings" class="icon-btn" aria-label="Close">&#x2715;</button>
       </div>
 
-      <form id="prefsForm">
-        <div id="regionGroups"></div>
+      <section class="panel account-section">
+        <h3 class="sec-title">Account</h3>
+        <div id="accountBody" class="account-body"></div>
+      </section>
 
-        <fieldset>
-          <legend>Categories <small>(pick the ones you want. Leave empty for all)</small></legend>
+      <form id="prefsForm" class="prefs">
+        <section class="panel">
+          <h3 class="sec-title">Places</h3>
+          <p class="sec-sub">Search a country, state, province or city, then pick it.</p>
+          <input type="text" id="regionSearch" class="search" placeholder="Search places" autocomplete="off" />
+          <ul id="regionOptions" class="dropdown" hidden></ul>
+          <div id="regionChosen" class="chips"></div>
+        </section>
+
+        <section class="panel">
+          <h3 class="sec-title">Time Frame</h3>
+          <p class="sec-sub">How far back the stories can go.</p>
+          <select id="timeFrame" class="search"></select>
+        </section>
+
+        <details class="panel fold" id="topicPanel">
+          <summary>
+            <span class="sec-title">Categories</span>
+            <span class="fold-note" id="topicNote">All</span>
+          </summary>
+          <p class="sec-sub">Pick the ones you want. Leave them all off to see everything.</p>
           <div id="topicChips" class="chips"></div>
-        </fieldset>
+        </details>
 
-        <fieldset>
-          <legend>Specific things you follow <small>(comma separated, e.g. Raptors, electric cars)</small></legend>
-          <input type="text" id="keywords" placeholder="Raptors, electric cars" maxlength="400" />
-        </fieldset>
-
-        <fieldset>
-          <legend>How many cards per region?</legend>
-          <div id="countChoices" class="radios"></div>
-          <input type="number" id="customCount" min="1" max="50" placeholder="Custom number (1 to 50)" inputmode="numeric" />
-        </fieldset>
+        <section class="panel space-below">
+          <h3 class="sec-title">Cards per region</h3>
+          <div id="countChoices" class="segments"></div>
+          <input type="number" id="customCount" class="search small" min="1" max="50" placeholder="Custom number, 1 to 50" inputmode="numeric" />
+        </section>
 
         <div class="sheet-foot">
           <button type="button" id="resetPrefs" class="ghost">Reset</button>
-          <button type="submit" class="primary">Save &amp; update my cards</button>
+          <button type="submit" class="primary">Save</button>
         </div>
       </form>
 
-      <details class="sources">
-        <summary>Where the news comes from</summary>
+      <details class="panel fold sources">
+        <summary><span class="sec-title">Where the news comes from</span></summary>
         <ul id="sourceList"></ul>
         <p class="fine">Gist only reads these outlets. Stories reported by several of them are marked "Confirmed by N sources". Reading the original story is always one tap away.</p>
       </details>
-    </div>
-  </div>
-
-  <div class="modal" id="account" hidden>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
-      <div class="sheet-head">
-        <h2 id="accountTitle">Account</h2>
-        <button id="closeAccount" class="icon-btn" aria-label="Close">&#x2715;</button>
-      </div>
-      <div id="accountBody" class="account-body"></div>
     </div>
   </div>
 

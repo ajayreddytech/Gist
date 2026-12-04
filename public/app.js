@@ -1,5 +1,5 @@
 // Gist front end: region tabs, the swipe card stack, interests, and the account panel.
-import { DEFAULT_PREFS, COUNT_CHOICES, MAX_COUNT, MUST_KNOW_ID, sanitizePrefs, selectCards } from './select.js';
+import { DEFAULT_PREFS, COUNT_CHOICES, MAX_COUNT, MUST_KNOW_ID, TIMEFRAMES, sanitizePrefs, selectCards } from './select.js';
 import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudPrefs, saveCloudPrefs } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -122,7 +122,7 @@ async function loadNews() {
   renderTabs();
   setState('Loading today\'s news…');
   try {
-    const feed = await api('/api/news');
+    const feed = await api(`/api/news?hours=${state.prefs.hours}`);
     state.stories = feed.stories;
     state.date = feed.date;
     state.generatedAt = feed.generatedAt;
@@ -148,6 +148,22 @@ function feedFor(region) {
 }
 
 // ---------- tabs ----------
+// Icon for each place: flags for countries, a symbol for well-known places, and a
+// group icon for everything else.
+// Every place is shown in the floating bar as a three-letter code.
+const REGION_CODES = {
+  world: "WLD", canada: "CAN", usa: "USA", uk: "GBR", india: "IND", australia: "AUS",
+  ontario: "ONT", quebec: "QUE", "british-columbia": "BRC", alberta: "ALB", california: "CAL",
+  "new-york-state": "NYS", texas: "TEX", florida: "FLA", maharashtra: "MAH", karnataka: "KAR",
+  "tamil-nadu": "TAM", kerala: "KER", telangana: "TEL",
+  toronto: "TOR", ottawa: "OTT", montreal: "MTL", vancouver: "VAN", calgary: "CGY",
+  "new-york-city": "NYC", "los-angeles": "LAX", chicago: "CHI", london: "LDN", sydney: "SYD",
+  mumbai: "MUM", delhi: "DEL", bengaluru: "BLR", chennai: "CHE", hyderabad: "HYD",
+};
+function regionIcon(id) {
+  return REGION_CODES[id] || id.slice(0, 3).toUpperCase();
+}
+
 function renderTabs() {
   const regions = shownRegions();
   if (!regions.includes(state.current)) state.current = regions[0] || null;
@@ -158,12 +174,18 @@ function renderTabs() {
   }
   tabs.replaceChildren(...regions.map((id) => {
     const left = unseenItems(id).length;
+    const selected = id === state.current;
     return el('button', {
-      class: 'tab',
+      class: 'tab' + (selected ? ' is-open' : ''),
       role: 'tab',
-      'aria-selected': String(id === state.current),
+      title: regionLabel(id),
+      'aria-label': regionLabel(id),
+      'aria-selected': String(selected),
       onclick: () => { state.current = id; renderTabs(); renderStage(); renderStatus(); },
-    }, [regionLabel(id), el('span', { class: 'n', text: left ? `${left}` : '✓' })]);
+    }, [
+      el('span', { class: /^[A-Z]{3}$/.test(regionIcon(id)) ? 'tab-icon code' : 'tab-icon', text: regionIcon(id) }),
+      el('span', { class: 'n', text: left ? `${left}` : '✓' }),
+    ]);
   }));
 }
 
@@ -176,13 +198,11 @@ let busy = false;
 
 function setState(text, isError = false) {
   $('#stage').replaceChildren(el('div', { class: 'state' }, el('p', { text, class: isError ? 'err' : '' })));
-  $('#actions').hidden = true;
   $('#progress').textContent = '';
 }
 
 function renderStage() {
   const stage = $('#stage');
-  $('#actions').hidden = true;
 
   if (!state.current) {
     stage.replaceChildren(emptyState('⚙', 'No regions selected', 'Open My interests and choose at least one region.'));
@@ -215,16 +235,27 @@ function renderStage() {
 
   $('#hint').hidden = false;
   const cards = [];
-  stack.slice(0, 3).forEach((item, i) => {
+  stack.slice(0, 2).forEach((item, i) => {
     cards.unshift(cardEl(item, i));
   });
   stage.replaceChildren(...cards);
-  $('#actions').hidden = false;
+  fitStage();
   attachSwipe(stage.lastElementChild);
 }
 
+// Size the stage to the top card, so short stories stay small and long ones get room.
+function fitStage() {
+  const stage = $("#stage");
+  const top = stage.lastElementChild;
+  const max = Math.round(window.innerHeight * 0.72);
+  const want = top && top.classList.contains("card") ? top.scrollHeight + 2 : 0;
+  stage.style.height = want ? Math.min(want, max) + "px" : "";
+}
+
+window.addEventListener("resize", fitStage);
+
 function hasFilters() {
-  return state.prefs.topics.length > 0 || state.prefs.keywords.length > 0;
+  return state.prefs.topics.length > 0;
 }
 
 function emptyState(icon, title, text, restart = false) {
@@ -246,61 +277,36 @@ function restartToday() {
   renderStage();
 }
 
+// One accent colour per place, so cards and chips look distinct from each other.
+const PALETTE = ["#3b82f6", "#60a5fa", "#93c5fd", "#1d4ed8", "#38bdf8", "#818cf8", "#22d3ee", "#0ea5e9"];
+function accentFor(key) {
+  let h = 0;
+  for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
 function cardEl(item, depth) {
   const s = item.summary || {};
-  const topics = (item.topics || []).slice(0, 2).map(topicLabel).filter(Boolean);
-  const outlets = item.outlets || [];
-  const confirmed = item.confirmedBy >= 2;
-
-  const badges = el('div', { class: 'badges' }, [
-    el('span', { class: 'badge', text: regionLabel(state.current) }),
-    confirmed ? el('span', { class: 'badge must', text: 'Must-know' }) : null,
-    ...topics.map((t) => el('span', { class: 'badge topic', text: t })),
-    confirmed
-      ? el('span', { class: 'badge confirm', text: `✓ Confirmed by ${item.confirmedBy} outlets` })
-      : null,
-    s.mode === 'basic' ? el('span', { class: 'badge basic', text: 'Basic summary' }) : null,
-  ]);
-
-  const body = el('div', { class: 'body' }, [
-    el('div', { class: 'section-label', text: 'What happened' }),
-    el('p', { text: s.whatHappened || 'Tap "Read original" to see the full story.' }),
-    s.whyItMatters
-      ? el('div', { class: 'why' }, [
-        el('div', { class: 'section-label', text: 'Why it matters' }),
-        el('p', { text: s.whyItMatters }),
-      ])
-      : null,
-  ]);
-
-  const details = el('div', { class: 'details', hidden: true }, [
-    el('div', { class: 'section-label', text: 'Original headline' }),
-    el('p', { text: `"${item.title}"` }),
-    el('div', { class: 'section-label', style: 'margin-top:10px', text: 'Reported by' }),
-    el('ul', {}, (item.links || []).map((l) => el('li', {}, [
-      el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.outlet }),
-    ]))),
-    el('p', { style: 'margin:10px 0 0', text: `Published ${fmtTime(item.published)}. Summaries are written from the outlet's own report.` }),
-  ]);
-
-  const foot = el('div', { class: 'card-foot' }, [
-    el('span', { text: outlets.join(' · ') }),
-    el('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', text: 'Read original →' }),
-  ]);
-
-  const card = el('article', {
-    class: 'card' + (depth === 1 ? ' behind' : depth === 2 ? ' behind2' : ''),
-    'data-id': item.id,
+  const card = el("article", {
+    class: "card" + (depth === 1 ? " behind" : depth === 2 ? " behind2" : ""),
+    "data-id": item.id,
   }, [
-    el('span', { class: 'stamp read', text: 'GOT IT' }),
-    el('span', { class: 'stamp skip', text: 'SKIP' }),
-    badges,
-    el('h2', { class: 'headline', text: s.headline || item.title }),
-    body,
-    details,
-    foot,
+    el("span", { class: "stamp read", text: "GOT IT" }),
+    el("span", { class: "stamp skip", text: "SKIP" }),
+    el("h2", { class: "headline", text: s.headline || item.title }),
+    el("div", { class: "body" }, [
+      el("p", { text: s.whatHappened || "Tap \"Read original\" to see the full story." }),
+      s.whyItMatters ? el("p", { class: "why", text: s.whyItMatters }) : null,
+      s.details?.length ? el("div", { class: "details" }, [
+        el("span", { class: "details-title", text: "Good to know" }),
+        el("ul", {}, s.details.map((d) => el("li", { text: d }))),
+      ]) : null,
+    ]),
+    el("div", { class: "card-foot" }, [
+      el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", text: "Read original →" }),
+    ]),
   ]);
-  card._details = details;
+  card.style.setProperty("--accent", accentFor(item.regions?.[0] || item.id || ""));
   card._item = item;
   return card;
 }
@@ -346,16 +352,12 @@ function attachSwipe(card) {
       card.style.transform = '';
       stampRead.style.opacity = 0;
       stampSkip.style.opacity = 0;
-      if (!moved) toggleDetails(card);
     }
   };
   card.addEventListener('pointerup', end);
   card.addEventListener('pointercancel', end);
 }
 
-function toggleDetails(card) {
-  card._details.hidden = !card._details.hidden;
-}
 
 function decide(action, card) {
   if (busy) return;
@@ -374,73 +376,119 @@ function topCard() {
   return cards[0] || null;
 }
 
-$('#gotBtn').addEventListener('click', () => { const c = topCard(); if (c) decide('read', c); });
-$('#skipBtn').addEventListener('click', () => { const c = topCard(); if (c) decide('skip', c); });
-$('#detailsBtn').addEventListener('click', () => { const c = topCard(); if (c) toggleDetails(c); });
-document.addEventListener('keydown', (e) => {
-  if (!$('#settings').hidden || !$('#account').hidden) return;
-  if (e.key === 'ArrowRight') { const c = topCard(); if (c) decide('read', c); }
-  if (e.key === 'ArrowLeft') { const c = topCard(); if (c) decide('skip', c); }
-  if (e.key === 'Enter' || e.key === ' ') {
-    if (e.target.matches('input, textarea, select, button')) return;
-    const c = topCard(); if (c) { e.preventDefault(); toggleDetails(c); }
-  }
+document.addEventListener("keydown", (e) => {
+  if (!$("#settings").hidden) return;
+  if (e.key === "ArrowRight") { const c = topCard(); if (c) decide("read", c); }
+  if (e.key === "ArrowLeft") { const c = topCard(); if (c) decide("skip", c); }
 });
 
 // ---------- status ----------
 function renderStatus() {
   if (!state.date) { $('#status').textContent = ''; return; }
   const ai = state.summaryMode === 'ai'
-    ? 'Kid-friendly AI summaries'
-    : 'Basic summaries (set GEMINI_API_KEY for kid-friendly wording)';
+    ? 'AI summaries'
+    : 'Basic summaries (set GEMINI_API_KEY for AI summaries)';
   const errs = state.errors.length ? ` · ${state.errors.length} outlet(s) unavailable today` : '';
   $('#status').textContent = `Updated ${fmtTime(state.generatedAt)} · ${ai}${errs}`;
 }
 
+
+// ---------- region search ----------
+function renderRegionPicker(query) {
+  const chosen = $("#regionChosen");
+  chosen.replaceChildren(...draft.regions.map((id) => el("span", { class: "chip chosen" }, [
+    regionLabel(id),
+    el("button", {
+      type: "button",
+      class: "x",
+      "aria-label": "Remove " + regionLabel(id),
+      onclick: () => {
+        draft.regions = draft.regions.filter((r) => r !== id);
+        renderRegionPicker($("#regionSearch").value);
+      },
+      text: "×",
+    }),
+  ])));
+
+  const list = $("#regionOptions");
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    list.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  const matches = state.meta.regions
+    .filter((r) => !draft.regions.includes(r.id) && (r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q)))
+    .slice(0, 12);
+  list.hidden = false;
+  list.replaceChildren(...(matches.length
+    ? matches.map((r) => el("li", {
+      class: "opt",
+      role: "option",
+      onclick: () => {
+        draft.regions.push(r.id);
+        $("#regionSearch").value = "";
+        renderRegionPicker("");
+      },
+      text: r.label + " · " + r.group,
+    }))
+    : [el("li", { class: "opt none", text: "No match. Try another name." })]));
+}
+
+$("#regionSearch").addEventListener("input", (e) => renderRegionPicker(e.currentTarget.value));
+$("#regionSearch").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const first = $("#regionOptions .opt:not(.none)");
+  if (first) first.click();
+});
+
 // ---------- interests panel ----------
 let draft = null;
+
+function updateTopicNote() {
+  const n = $('#topicChips').querySelectorAll('[aria-pressed="true"]').length;
+  $('#topicNote').textContent = n ? n + ' chosen' : 'All';
+}
 
 function buildSettings() {
   draft = structuredClone(state.prefs);
 
-  $('#regionGroups').replaceChildren(...state.meta.regionGroups.map((group) => {
-    const regs = state.meta.regions.filter((r) => r.group === group);
-    return el('fieldset', {}, [
-      el('legend', {}, [group]),
-      el('div', { class: 'chips' }, regs.map((r) => el('button', {
-        type: 'button',
-        class: 'chip',
-        'data-region': r.id,
-        'aria-pressed': String(draft.regions.includes(r.id)),
-        onclick: (e) => toggleChip(e.currentTarget),
-        text: r.label,
-      }))),
-    ]);
-  }));
+  renderRegionPicker('');
 
-  $('#topicChips').replaceChildren(...state.meta.topics.map((t) => el('button', {
+  updateTopicNote();
+  const topicButtons = state.meta.topics.map((t) => {
+    const btn = el('button', {
     type: 'button',
     class: 'chip' + (t.id === MUST_KNOW_ID ? ' chip-must' : ''),
     'data-topic': t.id,
     'aria-pressed': String(draft.topics.includes(t.id)),
-    onclick: (e) => toggleChip(e.currentTarget),
+    onclick: (e) => { toggleChip(e.currentTarget); updateTopicNote(); },
     text: t.label,
-  })));
+    });
+    btn.style.setProperty("--accent", accentFor(t.id));
+    return btn;
+  });
+  $('#topicChips').replaceChildren(...topicButtons);
 
-  $('#keywords').value = draft.keywords.join(', ');
 
   const isCustom = !COUNT_CHOICES.includes(draft.count);
   $('#countChoices').replaceChildren(
     ...COUNT_CHOICES.map((n) => el('label', {}, [
       el('input', { type: 'radio', name: 'count', value: n, checked: draft.count === n }),
-      `Top ${n}`,
+      `${n}`,
     ])),
     el('label', {}, [
       el('input', { type: 'radio', name: 'count', value: 'custom', checked: isCustom }),
-      'Custom',
+      'Other',
     ]),
   );
   $('#customCount').value = isCustom ? draft.count : '';
+  $('#timeFrame').replaceChildren(...TIMEFRAMES.map((t) => el('option', {
+    value: t.hours,
+    selected: draft.hours === t.hours,
+    text: t.label,
+  })));
   $('#customCount').max = MAX_COUNT;
 
   $('#sourceList').replaceChildren(...state.meta.sources.map((s) => el('li', {}, [
@@ -455,11 +503,14 @@ function toggleChip(btn) {
 }
 
 function openSettings() {
+  document.body.classList.add("settings-open");
+  renderAccount();
   buildSettings();
   $('#settings').hidden = false;
 }
 
 function closeSettings() {
+  document.body.classList.remove("settings-open");
   $('#settings').hidden = true;
 }
 
@@ -481,9 +532,8 @@ $('#prefsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = e.currentTarget.querySelector('button.primary');
   btn.disabled = true;
-  const regions = [...e.currentTarget.querySelectorAll('[data-region][aria-pressed="true"]')].map((c) => c.dataset.region);
+  const regions = [...draft.regions];
   const topics = [...e.currentTarget.querySelectorAll('[data-topic][aria-pressed="true"]')].map((c) => c.dataset.topic);
-  const keywords = $('#keywords').value.split(',').map((k) => k.trim()).filter(Boolean);
   const choice = e.currentTarget.querySelector('input[name="count"]:checked')?.value;
   const count = choice === 'custom' ? Number($('#customCount').value) : Number(choice);
   if (!regions.length) {
@@ -497,7 +547,9 @@ $('#prefsForm').addEventListener('submit', async (e) => {
     return;
   }
   try {
-    await savePrefs({ regions, topics, keywords, count });
+    const hours = Number($('#timeFrame').value);
+    await savePrefs({ regions, topics, count, hours });
+    await loadNews(); // fetch the cards again so they match the new settings
     closeSettings();
     renderTabs();
     renderStage();
@@ -510,25 +562,19 @@ $('#prefsForm').addEventListener('submit', async (e) => {
 // ---------- account ----------
 function renderAccount() {
   const box = $('#accountBody');
-  const avatar = $('#accountBtn');
   if (!isConfigured) {
-    avatar.textContent = '?';
     box.replaceChildren(
       el('p', { text: 'Sign-in is not set up yet. Add your Firebase settings to public/firebase-config.js to turn it on.' }),
     );
     return;
   }
   if (!state.user) {
-    avatar.textContent = '↗';
-    avatar.title = 'Sign in';
     box.replaceChildren(
       el('p', { text: 'Sign in with Google to keep your interests synced across your devices.' }),
       el('button', { class: 'primary wide', onclick: onSignIn, text: 'Sign in with Google' }),
     );
     return;
   }
-  avatar.textContent = (state.user.name || '?').trim().charAt(0).toUpperCase();
-  avatar.title = state.user.name;
   box.replaceChildren(
     el('p', { class: 'who' }, [el('strong', { text: state.user.name }), el('br'), el('span', { text: state.user.email })]),
     el('p', { text: 'Your interests sync to your account.' }),
@@ -576,12 +622,6 @@ async function startAccount() {
   }
 }
 
-$('#accountBtn').addEventListener('click', () => {
-  renderAccount();
-  $('#account').hidden = false;
-});
-$('#closeAccount').addEventListener('click', () => { $('#account').hidden = true; });
-$('#account').addEventListener('click', (e) => { if (e.target.id === 'account') $('#account').hidden = true; });
 
 // ---------- refresh ----------
 $('#refreshBtn').addEventListener('click', async () => {
@@ -589,7 +629,7 @@ $('#refreshBtn').addEventListener('click', async () => {
   btn.disabled = true;
   $('#status').textContent = 'Checking trusted outlets for new stories…';
   try {
-    await api('/api/refresh', { method: 'POST' });
+    await api(`/api/refresh?hours=${state.prefs.hours}`, { method: 'POST' });
     await loadNews();
   } catch (err) {
     $('#status').textContent = `Refresh failed: ${err.message}`;
