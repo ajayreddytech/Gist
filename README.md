@@ -1,64 +1,58 @@
 # Gist: the real news, in swipes
 
-**Today's most important stories from trusted newsrooms, in plain words, one swipe at a time.**
+**The day's most important stories from trusted newsrooms, in plain words, one swipe at a time.**
 
-Gist turns the day's top stories into swipe cards. Pick your places, your topics and how far back to look. Swipe to read, and ask questions about any story as you go. Ten minutes a day, and you're up to date.
+Ten minutes a day, and you're up to date.
 
 ---
 
 ## The problem
 
-News is everywhere, but it is exhausting.
+News is everywhere, and it is exhausting.
 
-- Headlines are jargon-heavy, and it's hard to know which stories are confirmed.
+- Headlines are full of jargon, and it's hard to tell which stories are confirmed.
 - Feeds never end, so people either drown in news or give up on it.
 - Most apps are built to keep you scrolling, not to keep you informed.
 
-## The solution
+## The answer
 
-Gist gives every reader a finish line and a clear, trustworthy picture of the day.
+Gist gives every reader a finish line and a clear picture of the day.
 
-- **A finish line.** Each place has a fixed stack of cards for the day, so staying informed has a clear end.
-- **Only trusted sources.** About 50 public broadcasters and established newspapers. No social media, no blogs.
-- **Cross-checked.** A story reported by several outlets is marked "Confirmed by N outlets".
-- **Plain language.** Gemini AI rewrites each story in simple words, using only the facts from the original report.
-- **Ask anything.** A question box under every card answers in a sentence or two, and explains background when the story doesn't cover it.
-- **Always the original.** Every card links to the full reports.
+- **A finish line.** Each place and category has a fixed set of cards, so staying informed has a clear end.
+- **Trusted sources only.** Public broadcasters and established newspapers. No social media, no blogs. You can add your own news websites too.
+- **Confirmed stories first.** Headlines are the stories several independent outlets are reporting.
+- **Plain language.** Every story is rewritten in simple words, using only the facts from the original report.
+- **Ask anything.** Ask a question about any story, or about the news in general, and get a short, checked answer.
+- **Always the original.** Every card links to the full report.
 
-## Your choices
+## What you choose
 
-- **Places:** search any of 34 places, from the world to countries, provinces and states, and cities. Each place gets its own tab in the floating bar, labelled with a short code (for example WLD, CAN, TOR).
-- **Topics:** 28 categories, plus "Must-know headlines" for stories confirmed by two or more outlets.
-- **How many:** scroll to pick 1 to 50 cards per place.
-- **How far back:** scroll to pick a time frame, from one day to one year.
-- **Sign-in:** Google sign-in keeps your choices in sync across devices.
+- **Places:** any country, state, province or city. Each place has its own tab, with its most important headlines.
+- **Headlines:** on by default for every place, showing only the stories several outlets have confirmed.
+- **Categories:** pick the subjects you care about, from politics and money to careers, health and gaming. Each category has its own tab, with its top headlines from around the world.
+- **Time frame:** from one hour up to a hundred years.
+- **Cards:** how many cards you see in each place or category.
+- **Your websites:** add any news site, and its latest stories appear in their own tab.
+- **Your read stories stay read.** Each story is shown once, and never again once you've read it, on any device you're signed into.
 
-## How it works
+## Your news, kept fresh
 
-1. Gist reads about 50 trusted news feeds.
-2. It groups stories that cover the same event, and ranks them by how many outlets report them, how recent they are, and how central the source is.
-3. Gemini writes plain-language summaries, with fallbacks if the AI is busy or unavailable.
-4. Your cards come from the top stories for each place, filtered by your topics and time frame.
+- Trusted news is gathered every morning and refreshed as you use the app.
+- Pull down from the top of the cards to check for new stories.
+- Sign in with Google to keep your settings and your read stories everywhere.
 
-## Built as a real app
+## Built to be simple
 
-- **Installable:** add Gist to your phone or computer from the browser. It opens like a native app, and the app itself still opens offline (the news needs a connection).
-- **Dark and calm:** a low-glare theme, made for reading for long periods.
-- **Lightweight:** no runtime dependencies. Node.js, plain JavaScript, and a small server.
-- **Deployable:** runs locally, or on Vercel as serverless functions.
+- **Installable:** add Gist to your phone or computer, and it opens like an app.
+- **Easy to read:** a calm, dark theme made for reading.
+- **Light:** plain JavaScript and a small server, with no heavy frameworks.
 
-## Honest limits
+## Honest about its limits
 
-- Gist confirms coverage, not truth. A story being reported by several outlets is strong evidence, not proof.
-- Summaries are based on each story's headline, short description and, where it could be read in time, the full article. Some summaries stay general when the source doesn't name the people or places. For anything important, read the original.
-- News feeds keep only recent items, so very long time frames may show fewer stories.
-- AI answers can contain mistakes. Background information is labelled, and the original story is always one tap away.
-
-## Roadmap
-
-- Full-article reading for deeper summaries
-- More places and more trusted outlets
-- Daily morning digest
+- Gist confirms coverage, not truth. Several outlets reporting a story is strong evidence, not proof.
+- Summaries are short by design. For anything important, read the original.
+- News feeds keep only recent items, so very long time frames show what the sources still hold.
+- AI answers can contain mistakes. Background information is labelled, and the original story is one tap away.
 
 ## License
 

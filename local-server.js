@@ -20,7 +20,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 async function handleApi(req, res, url) {
   try {
     if (req.method === 'GET' && url.pathname === '/api/meta') return sendJson(res, 200, metaPayload());
-    if (req.method === 'GET' && url.pathname === '/api/news') return sendJson(res, 200, await newsPayload(Number(url.searchParams.get('hours'))));
+    if (req.method === 'GET' && url.pathname === '/api/news') return sendJson(res, 200, await newsPayload(Number(url.searchParams.get('hours')), url.searchParams.getAll('site')));
     if (req.method === 'POST' && url.pathname === '/api/refresh') return sendJson(res, 200, await refreshPayload(Number(url.searchParams.get('hours'))));
     if (req.method === 'GET' && url.pathname === '/api/cron') { const p = await getPool(todayKey(), { force: true, hours: DEFAULT_PREFS.hours }); return sendJson(res, 200, { ok: true, stories: p.stories.length }); }
     if (req.method === 'POST' && url.pathname === '/api/ask') {

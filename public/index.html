@@ -26,8 +26,8 @@
 
     </div>
     <div class="top-actions">
-      <button id="refreshBtn" class="icon-btn" title="Refresh today's news" aria-label="Refresh today's news">&#x21bb;</button>
-      <button id="settingsBtn" class="icon-btn" title="My interests" aria-label="My interests">&#x2699;</button>
+      <button id="readBtn" class="icon-btn" title="Last story you read" aria-label="Last story you read"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
+      <button id="settingsBtn" class="icon-btn" title="My interests" aria-label="My interests"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
   </header>
 
@@ -38,7 +38,6 @@
     <section class="stage" id="stage" aria-live="polite">
       <div class="state" id="state">Loading today's news&hellip;</div>
     </section>
-    <p class="hint" id="hint">Swipe to mark a story as read</p>
     <form id="askForm" class="ask" hidden>
       <div class="ask-field">
         <input id="askInput" type="text" maxlength="400" placeholder="Ask anything about this news…" autocomplete="off" />
@@ -65,19 +64,27 @@
 
       <form id="prefsForm" class="prefs">
         <section class="panel">
-          <h3 class="sec-title">Places</h3>
-          <p class="sec-sub">Search a country, state, province or city, then pick it.</p>
+          <div class="row-head">
+            <h3 class="sec-title">Places</h3>
+            <span class="chip chip-must" id="mustKnow" aria-pressed="true">Headlines</span>
+          </div>
           <input type="text" id="regionSearch" class="search" placeholder="Search places" autocomplete="off" />
           <ul id="regionOptions" class="dropdown" hidden></ul>
           <div id="regionChosen" class="chips"></div>
         </section>
 
         <section class="panel">
-          <h3 class="sec-title">Time Frame</h3>
-          <p class="sec-sub">Scroll to pick how far back the stories can go.</p>
+          <h3 class="sec-title">Time Frame and Cards</h3>
           <div class="wheel-row">
-            <div id="timeNumber" class="wheel-col"></div>
-            <div id="timeUnit" class="wheel-col"></div>
+            <div class="wheel-group">
+              <div class="wheel-row">
+                <div id="timeNumber" class="wheel-col"></div>
+                <div id="timeUnit" class="wheel-col"></div>
+              </div>
+            </div>
+            <div class="wheel-group">
+              <div id="countWheel" class="wheel-col"></div>
+            </div>
           </div>
         </section>
 
@@ -86,14 +93,17 @@
             <span class="sec-title">Categories</span>
             <span class="fold-note" id="topicNote">All</span>
           </summary>
-          <p class="sec-sub">Pick the ones you want. Leave them all off to see everything.</p>
           <div id="topicChips" class="chips"></div>
         </details>
 
-        <section class="panel space-below">
-          <h3 class="sec-title">Cards</h3>
-          <p class="sec-sub">Scroll to pick how many cards you see in each place.</p>
-          <div id="countWheel" class="wheel-col wide"></div>
+        <section class="panel">
+          <h3 class="sec-title">My websites</h3>
+          <div class="site-add">
+            <input type="text" id="siteUrl" class="search" placeholder="Paste a link" autocomplete="off" inputmode="url" />
+            <button type="button" id="siteAdd" class="ghost">Add</button>
+          </div>
+          <p class="fine" id="siteMsg" role="status"></p>
+          <ul id="siteList" class="site-list" hidden></ul>
         </section>
 
         <div class="sheet-foot">
@@ -105,7 +115,6 @@
       <details class="panel fold sources">
         <summary><span class="sec-title">Where the news comes from</span></summary>
         <ul id="sourceList"></ul>
-        <p class="fine">Gist only reads these outlets. Stories reported by several of them are marked "Confirmed by N sources". Reading the original story is always one tap away.</p>
       </details>
     </div>
   </div>

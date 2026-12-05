@@ -670,3 +670,108 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 /* X button: centred in the field (overrides the general .ask button padding) */
 .ask .ask-clear { display: flex; align-items: center; justify-content: center; top: 50%; right: 8px; bottom: auto; left: auto; width: 24px; height: 24px; min-width: 24px; padding: 0; margin: 0; border-radius: 50%; transform: translateY(-50%); line-height: 1; font-size: 16px; }
 .ask .ask-clear[hidden] { display: none; }
+
+/* Time frame (two wheels) and cards (one wheel) side by side in one row */
+.wheel-row > .wheel-group { flex: 1.6; min-width: 0; }
+.wheel-row > .wheel-group + .wheel-group { flex: 1; }
+.wheel-row > .wheel-group > .wheel-row { gap: 6px; }
+.wheel-cap { margin: 0 0 6px; text-align: center; font-size: 12px; color: var(--muted); text-transform: none; }
+
+/* My websites */
+.site-add { display: flex; gap: 8px; margin-top: 4px; }
+.site-add .search { flex: 1; min-width: 0; }
+.site-add button { white-space: nowrap; }
+.site-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.site-list[hidden] { display: none; }
+.site { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.site-on { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+.site-on input { width: 18px; height: 18px; flex: none; accent-color: var(--blue, #3b82f6); }
+.site .x { background: none; border: 0; color: inherit; cursor: pointer; font-size: 18px; padding: 0 4px; }
+
+/* Typed time-frame number, sitting beside the unit wheel (both stay visible) */
+.wheel-row > .wheel-group > .wheel-row > .wheel-col { flex: 1; min-width: 60px; }
+.time-input { flex: 0 0 40%; width: auto; min-width: 0; height: 102px; font-size: 24px; font-weight: 700; text-align: center; -moz-appearance: textfield; }
+.time-input::-webkit-outer-spin-button, .time-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Tablet and laptop: the floating bar moves to the left edge, vertically centred.
+   Phones (below 768px) keep the bar at the bottom. */
+@media (min-width: 768px) {
+  .tabs {
+    position: fixed; left: 16px; right: auto; top: 50%; bottom: auto;
+    transform: translateY(-50%); animation: none;
+    flex-direction: column; justify-content: flex-start; align-items: stretch;
+    width: auto; min-width: 0; max-width: none; max-height: calc(100vh - 32px);
+    overflow-x: hidden; overflow-y: auto; scroll-snap-type: none;
+    padding: 8px; gap: 6px; border-radius: 22px;
+  }
+  .tab { flex: 0 0 auto; max-width: none; width: 72px; min-height: 58px; }
+  .tab.is-open { width: auto; }
+  main { padding-left: 112px; padding-bottom: 24px; }
+  .status { padding-left: 112px; }
+}
+
+/* Settings: a clear gap under "My websites" title, and Reset and Save the same size */
+.site-add { margin-top: 14px; }
+.sheet-foot > button { flex: 1 1 0; width: 50%; padding: 12px 18px; text-align: center; }
+
+/* Read list: stories already swiped, with Bring back */
+.read-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.read-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.read-title { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.read-title a { color: var(--ink); }
+.read-item button { flex: none; white-space: nowrap; }
+.last-read { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+
+/* Icon buttons: drawn icons in the current text colour */
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; margin: auto; }
+
+/* Settings: more space between sections, under Places, and between the time-frame and card wheels */
+.prefs { gap: 22px; }
+.wheel-row { gap: 18px; }
+.wheel-row > .wheel-group > .wheel-row { gap: 14px; }
+
+/* Category tabs: professional line icons */
+.tab-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; margin: 0 auto; }
+.tab-icon.topic-icon { width: auto; }
+
+/* Settings: categories pack together, short ones next to long ones, no empty gaps */
+#topicChips { display: flex; flex-wrap: wrap; gap: 8px; }
+#topicChips .chip { flex: 0 0 auto; width: auto; min-height: 0; padding: 8px 12px; font-size: 14px; }
+.must-row { margin-top: 12px; }
+
+/* Settings: clear space between Places, its search box, and the time frame and cards */
+#regionSearch { margin-top: 14px; }
+#regionChosen { margin-top: 14px; }
+.panel > .wheel-row { margin-top: 14px; gap: 28px; }
+.wheel-row > .wheel-group > .wheel-row { gap: 18px; margin-top: 4px; }
+
+/* Places row: title on the left, Must-know on the right */
+.row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.row-head .chip-must { flex: none; }
+
+/* Cards: one fixed box, no scrolling; the text shrinks to fit (--fit is set by the app) */
+.card { overflow: hidden; }
+.card.tall { overflow-y: auto; }
+.card { --head-base: 24px; }
+.headline { font-size: calc(var(--head-base) * var(--fit, 1)); }
+.body p { font-size: calc(17px * var(--fit, 1)); }
+.body .why p { font-size: calc(16px * var(--fit, 1)); }
+@media (min-width: 900px) { .card { --head-base: 26px; } }
+@media (max-width: 359px) { .card { --head-base: 21px; } }
+
+/* Read original: icon only, top right of the card */
+.card-link {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink-strong);
+}
+.card-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card-link:hover { background: rgba(255,255,255,.16); }
+
+/* News card: the same comfortable space inside on all four sides */
+.card { padding: 26px; }
+
+/* Settings: each category shows its tab icon next to its name */
+#topicChips .chip { display: inline-flex; align-items: center; gap: 8px; }
+.chip-icon { display: inline-flex; flex: none; }
+.chip-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }

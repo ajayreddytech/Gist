@@ -42,6 +42,11 @@ export async function loadCloudUser(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
+// Calls onData(data) now and again every time the reader's data changes on any device. Returns a stop function.
+export function watchCloudUser(uid, onData) {
+  return sdk.fs.onSnapshot(sdk.fs.doc(db, 'users', uid), (snap) => onData(snap.exists() ? snap.data() : {}), (err) => console.error('[gist] live settings stopped', err));
+}
+
 // Saves part of the reader's data (prefs or seen). Other fields are kept.
 export async function saveCloudUser(uid, patch) {
   await sdk.fs.setDoc(sdk.fs.doc(db, 'users', uid), { ...patch, updatedAt: sdk.fs.serverTimestamp() }, { merge: true });

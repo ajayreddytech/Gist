@@ -1,13 +1,17 @@
 // Gist front end: region tabs, the swipe card stack, interests, and the account panel.
-import { DEFAULT_PREFS, MAX_COUNT, MUST_KNOW_ID, sanitizePrefs, selectCards } from './select.js';
-import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudUser, saveCloudUser } from './account.js';
+import { DEFAULT_PREFS, MAX_COUNT, MAX_HOURS, MAX_SITES, SITES_ID, sanitizePrefs, selectCards, selectTopic, readFilter } from './select.js';
+import { TOPIC_ICONS } from './icons.js';
+import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudUser, saveCloudUser, watchCloudUser } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
-// Nothing is kept on the device. Settings and read state live in the reader's account (Firestore).
+// Settings are also kept on this device, so they survive a restart even before sign-in finishes.
+// Once signed in, the account copy is the one that counts. Read state lives in the reader's account.
+const PREFS_KEY = 'gist.prefs';
+const READ_LIMIT = 1500;   // how many read stories are remembered
 
 const state = {
   meta: null,
-  stories: [],       // today's ranked pool from /api/news
+  stories: [],       // the ranked stories from /api/news for the chosen time frame
   date: null,
   generatedAt: null,
   summaryMode: null,
@@ -15,7 +19,9 @@ const state = {
   prefs: null,       // the reader's current choices
   current: null,     // region tab currently shown
   user: null,        // signed-in user, or null
-  seen: { date: null, ids: [], read: [] },  // stories already swiped today (saved to the account when signed in)
+  read: [],          // stories already read, kept across days: [{ id, title, d }]
+  isRead: null,      // test for "already read", rebuilt when read changes
+  unread: null,      // cached list of stories not yet read, reset when stories or read change
 };
 
 // ---------- small helpers ----------
@@ -32,24 +38,31 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function saveSeen() {
-  if (state.user) saveCloudUser(state.user.uid, { seen: state.seen }).catch((err) => console.error('[gist] seen not saved', err));
+// ---------- read stories (remembered across days) ----------
+function setRead(entries) {
+  state.read = entries.slice(-READ_LIMIT);
+  state.isRead = readFilter(state.read);
+  state.unread = null;
 }
 
-function isSeen(id) {
-  return state.seen.date === state.date && state.seen.ids.includes(id);
+function saveRead() {
+  if (state.user) saveCloudUser(state.user.uid, { read: state.read }).catch((err) => console.error('[gist] read list not saved', err));
 }
 
-function isRead(id) {
-  return state.seen.date === state.date && (state.seen.read || []).includes(id);
+function isRead(item) {
+  return state.isRead ? state.isRead(item) : false;
 }
 
-function markSeen(id, action) {
-  if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [], read: [] };
-  if (!state.seen.read) state.seen.read = [];
-  if (!state.seen.ids.includes(id)) state.seen.ids.push(id);
-  if (action === 'read' && !state.seen.read.includes(id)) state.seen.read.push(id);
-  saveSeen();
+// Stories the reader has not read yet (all places, before the place and category filters).
+function unreadStories() {
+  if (!state.unread) state.unread = state.stories.filter((s) => !isRead(s));
+  return state.unread;
+}
+
+function markRead(item) {
+  if (isRead(item)) return;
+  setRead([...state.read, { id: item.id, title: item.title || '', link: item.link || '', d: state.date }]);
+  saveRead();
 }
 
 function api(path, opts) {
@@ -64,7 +77,13 @@ function topicLabel(id) {
   return state.meta.topics.find((t) => t.id === id)?.label;
 }
 
+const TOPIC_TAB = 'topic:';
+const isTopicTab = (id) => String(id).startsWith(TOPIC_TAB);
+const topicOf = (id) => String(id).slice(TOPIC_TAB.length);
+
 function regionLabel(id) {
+  if (isTopicTab(id)) return topicLabel(topicOf(id)) || 'Category';
+  if (id === SITES_ID) return "My sites";
   return state.meta.regions.find((r) => r.id === id)?.label || id;
 }
 
@@ -88,8 +107,25 @@ function applyPrefs(raw) {
   if (!state.prefs.regions.length) state.prefs.regions = DEFAULT_PREFS.regions.filter((r) => regionIds().includes(r));
 }
 
+// The device keeps a copy only while nobody is signed in. Once signed in, the account is the one copy.
+function saveLocalPrefs() {
+  try {
+    if (state.user) localStorage.removeItem(PREFS_KEY);
+    else localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+  } catch { /* private mode or full storage: the account copy still works */ }
+}
+
+function localPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
 async function savePrefs(next) {
   applyPrefs(next);
+  saveLocalPrefs();
   if (state.user) {
     try {
       await saveCloudUser(state.user.uid, { prefs: state.prefs });
@@ -103,25 +139,28 @@ async function savePrefs(next) {
 // ---------- loading ----------
 async function init() {
   state.meta = await api('/api/meta');
-  applyPrefs(DEFAULT_PREFS);
+  applyPrefs(localPrefs() || DEFAULT_PREFS);
   await loadNews();
+  if (newsIsStale()) refreshNews(); // older than an hour: fetch fresh stories in the background
   await startAccount();
 }
 
-async function loadNews() {
+// The news for the chosen time frame and the reader's own feeds. Time frames are cut from one daily pool, so this is quick.
+async function loadNews({ quiet = false } = {}) {
   renderTabs();
-  setState('Loading today\'s news…');
+  if (!quiet) setState('Loading today\'s news…');
+  const params = new URLSearchParams({ hours: String(state.prefs.hours) });
+  for (const site of state.prefs.sites.filter((s) => s.on)) params.append('site', site.url);
   try {
-    const feed = await api(`/api/news?hours=${state.prefs.hours}`);
+    const feed = await api(`/api/news?${params}`);
     state.stories = feed.stories;
+    state.unread = null;
     state.date = feed.date;
     state.generatedAt = feed.generatedAt;
     state.summaryMode = feed.summaryMode;
     state.errors = feed.errors || [];
-    if (state.seen.date !== state.date) state.seen = { date: state.date, ids: [], read: [] };
-    saveSeen();
   } catch (err) {
-    setState(`Could not load the news: ${err.message}`, true);
+    if (!quiet) setState(`Could not load the news: ${err.message}`, true);
     return;
   }
   renderTabs();
@@ -129,14 +168,55 @@ async function loadNews() {
   renderStatus();
 }
 
-// Places in the order the reader arranged them in the floating bar.
-function shownRegions() {
-  const known = new Set(state.meta.regions.map((r) => r.id));
-  return state.prefs.regions.filter((id) => known.has(id));
+// Fetches fresh stories from the trusted feeds (only new ones are summarised), then shows them without a loading screen.
+async function refreshNews() {
+  try {
+    await api('/api/refresh', { method: 'POST' });
+    await loadNews({ quiet: true });
+  } catch (err) {
+    console.error('[gist] refresh failed', err);
+  }
 }
 
+// True when the news is more than an hour old.
+function newsIsStale() {
+  return !state.generatedAt || Date.now() - Date.parse(state.generatedAt) > 60 * 60e3;
+}
+
+// Places in the order the reader arranged them in the floating bar.
+// "My sites" appears when the reader has at least one of their own websites switched on.
+function shownRegions() {
+  const known = new Set(state.meta.regions.map((r) => r.id));
+  const list = state.prefs.regions.filter((id) => known.has(id));
+  if (state.prefs.sites.some((s) => s.on)) list.push(SITES_ID);
+  for (const t of state.prefs.topics) list.push(TOPIC_TAB + t); // each chosen category gets its own tab
+  return list;
+}
+
+// Cards for one tab. Each story is shown only once across all tabs: it stays in the first tab (in tab order) that picks it.
 function feedFor(region) {
-  return selectCards(state.stories, state.prefs, region);
+  const taken = [];                       // { id, title } of stories already given to an earlier tab
+  for (const id of shownRegions()) {
+    const isTaken = readFilter(taken);
+    const pool = unreadStories().filter((s) => !isTaken(s));
+    const feed = isTopicTab(id)
+      ? selectTopic(pool, state.prefs, topicOf(id))
+      : selectCards(pool, state.prefs, id);
+    if (id === region) return feed;
+    for (const item of feed.items) taken.push({ id: item.id, title: item.title });
+  }
+  return { items: [], available: 0 };
+}
+
+// The icon on a tab: an icon for categories, the place code otherwise.
+function tabIcon(id) {
+  if (isTopicTab(id)) {
+    const span = el('span', { class: 'tab-icon topic-icon' });
+    span.innerHTML = TOPIC_ICONS[topicOf(id)] || '';
+    return span;
+  }
+  const code = regionIcon(id);
+  return el('span', { class: /^[A-Z]{3}$/.test(code) ? 'tab-icon code' : 'tab-icon', text: code });
 }
 
 // ---------- tabs ----------
@@ -151,6 +231,7 @@ const REGION_CODES = {
   toronto: "TOR", ottawa: "OTT", montreal: "MTL", vancouver: "VAN", calgary: "CGY",
   "new-york-city": "NYC", "los-angeles": "LAX", chicago: "CHI", london: "LDN", sydney: "SYD",
   mumbai: "MUM", delhi: "DEL", bengaluru: "BLR", chennai: "CHE", hyderabad: "HYD",
+  [SITES_ID]: "MYS",
 };
 function regionIcon(id) {
   return REGION_CODES[id] || id.slice(0, 3).toUpperCase();
@@ -266,15 +347,34 @@ function renderTabs() {
         state.current = id; renderTabs(); renderStage(); renderStatus();
       },
     }, [
-      el('span', { class: /^[A-Z]{3}$/.test(regionIcon(id)) ? 'tab-icon code' : 'tab-icon', text: regionIcon(id) }),
+      tabIcon(id),
       el('span', { class: 'n', text: left ? `${left}` : '✓' }),
     ]);
   }));
 }
 
+// Cards waiting in one place (read stories were already left out).
 function unseenItems(region) {
-  return feedFor(region).items.filter((i) => !isSeen(i.id));
+  return feedFor(region).items;
 }
+
+// ---------- last read: the icon brings the most recently read story back as a card ----------
+function bringBack(id) {
+  setRead(state.read.filter((e) => e.id !== id));
+  saveRead();
+  renderTabs();
+  renderStage();
+}
+
+$('#readBtn').addEventListener('click', () => {
+  const last = state.read[state.read.length - 1];
+  if (!last) return;
+  if (!state.stories.some((s) => s.id === last.id)) {
+    alert('That story is not in the news for your time frame right now.');
+    return;
+  }
+  bringBack(last.id);
+});
 
 // ---------- card stack ----------
 let busy = false;
@@ -296,27 +396,24 @@ function renderStage() {
   const feed = feedFor(state.current);
   const total = feed.items.length;
   const stack = unseenItems(state.current);
-  const readCount = feed.items.filter((i) => isRead(i.id)).length;
   const note = feed.available < state.prefs.count && feed.available > 0 && hasFilters()
-    ? ` · only ${feed.available} matched today`
+    ? ` · only ${feed.available} matched`
     : '';
-  $('#progress').textContent = total ? `${readCount} read · ${regionLabel(state.current)}${note}` : '';
+  $('#progress').textContent = total ? `${stack.length} to read · ${regionLabel(state.current)}${note}` : '';
 
   if (!total) {
-    const msg = hasFilters()
-      ? 'No stories match your chosen categories in this region today. Try more categories or another region.'
-      : 'No trusted stories for this region today. Try refreshing in a little while.';
-    stage.replaceChildren(emptyState('\u{1F4ED}', 'No stories to show', msg));
-    $('#hint').hidden = true;
+    const msg = isTopicTab(state.current)
+      ? 'No must-know headlines in this category for your time frame yet.'
+      : state.prefs.mustKnow
+        ? 'No must-know headlines for this place in your time frame yet. Try a longer time frame, or turn Must-know off.'
+        : 'No news for this place in your time frame yet.';
+    stage.replaceChildren(emptyState('\u{1F4ED}', 'No News To Show', msg));
     return;
   }
   if (!stack.length) {
-    stage.replaceChildren(emptyState('✅', 'You\'re all caught up!', 'You have read every card for this region today. New stories arrive every day.', true));
-    $('#hint').hidden = true;
+    stage.replaceChildren(emptyState('✅', 'You\'re all caught up!', 'You have read all the news for this place today. More news comes in every day.', true));
     return;
   }
-
-  $('#hint').hidden = false;
   const cards = [];
   stack.slice(0, 2).forEach((item, i) => {
     cards.unshift(cardEl(item, i));
@@ -328,12 +425,39 @@ function renderStage() {
 }
 
 // Size the stage to the top card, so short stories stay small and long ones get room.
+// The card is as tall as its story needs, within the space on screen. Short stories get a short card, long ones a tall card.
 function fitStage() {
   const stage = $("#stage");
-  const top = stage.lastElementChild;
-  const max = Math.round(window.innerHeight * 0.72);
-  const want = top && top.classList.contains("card") ? top.scrollHeight + 2 : 0;
-  stage.style.height = want ? Math.min(want, max) + "px" : "";
+  const card = stage.lastElementChild;
+  if (!card || !card.classList.contains("card")) return;
+  const top = stage.getBoundingClientRect().top;
+  const reserve = window.innerWidth >= 768 ? 190 : 260; // room for the question box, status and tabs
+  const maxH = Math.max(380, window.innerHeight - top - reserve);
+  const natural = measureCard(card);
+  stage.style.height = Math.round(Math.min(Math.max(natural, 260), maxH)) + "px";
+  fitCard(card);
+}
+
+// The height the card wants: its content, measured while laid out in normal flow.
+function measureCard(card) {
+  card.classList.remove("tall");
+  card.style.setProperty("--fit", 1);
+  card.style.position = "relative";
+  card.style.inset = "auto";
+  const h = card.offsetHeight;
+  card.style.position = "";
+  card.style.inset = "";
+  return h;
+}
+
+// Only when a very long story is taller than the screen: the text is made smaller so all of it still shows.
+function fitCard(card) {
+  let fit = 1;
+  card.style.setProperty("--fit", fit);
+  while (card.scrollHeight > card.clientHeight + 1 && fit > 0.5) {
+    fit = Math.round((fit - 0.02) * 100) / 100;
+    card.style.setProperty("--fit", fit);
+  }
 }
 
 window.addEventListener("resize", fitStage);
@@ -354,9 +478,10 @@ function emptyState(icon, title, text, restart = false) {
   return el('div', { class: 'state' }, children);
 }
 
+// Brings back today's stories that were read today. Stories read on earlier days stay hidden.
 function restartToday() {
-  state.seen = { date: state.date, ids: [], read: [] };
-  saveSeen();
+  setRead(state.read.filter((e) => e.d !== state.date));
+  saveRead();
   renderTabs();
   renderStage();
 }
@@ -369,6 +494,14 @@ function accentFor(key) {
   return PALETTE[h % PALETTE.length];
 }
 
+// Icon-only link to the full story: an arrow leaving a box.
+const READ_ORIGINAL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="7" y1="16" x2="13" y2="16"/></svg>';
+function readOriginalLink(item) {
+  const link = el("a", { class: "card-link", href: item.link, target: "_blank", rel: "noopener noreferrer", "aria-label": "Read original", title: "Read original" });
+  link.innerHTML = READ_ORIGINAL_ICON;
+  return link;
+}
+
 function cardEl(item, depth) {
   const s = item.summary || {};
   const card = el("article", {
@@ -378,12 +511,10 @@ function cardEl(item, depth) {
     el("span", { class: "stamp read", text: "GOT IT" }),
     el("h2", { class: "headline", text: s.headline || item.title }),
     el("div", { class: "body" }, [
-      el("p", { text: s.whatHappened || "Tap \"Read original\" to see the full story." }),
+      el("p", { text: s.whatHappened || "Open the original to read the full story." }),
       s.whyItMatters ? el("p", { class: "why", text: s.whyItMatters }) : null,
     ]),
-    el("div", { class: "card-foot" }, [
-      el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", text: "Read original →" }),
-    ]),
+    readOriginalLink(item),
   ]);
   card.style.setProperty("--accent", accentFor(item.regions?.[0] || item.id || ""));
   card._item = item;
@@ -393,10 +524,14 @@ function cardEl(item, depth) {
 // ---------- swiping ----------
 function attachSwipe(card) {
   let startX = 0;
+  let startT = 0;
+  let startY = 0;
+  let dy = 0;
   let dx = 0;
   let dragging = false;
   let moved = false;
-  const THRESHOLD = 110;
+  const THRESHOLD = 50;   // a short drag is enough
+  const FLICK_SPEED = 0.35; // or a quick flick (px per millisecond)
 
   const stampRead = card.querySelector('.stamp.read');
 
@@ -405,6 +540,9 @@ function attachSwipe(card) {
     dragging = true;
     moved = false;
     startX = e.clientX;
+    startT = Date.now();
+    startY = e.clientY;
+    dy = 0;
     dx = 0;
     card.setPointerCapture(e.pointerId);
     card.classList.add('dragging');
@@ -414,33 +552,40 @@ function attachSwipe(card) {
   card.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     dx = e.clientX - startX;
-    if (Math.abs(dx) > 6) moved = true;
+    dy = e.clientY - startY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
     card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
     const strength = Math.min(1, Math.abs(dx) / THRESHOLD);
     stampRead.style.opacity = strength;
   });
 
-  const end = () => {
+  const finish = (e) => {
     if (!dragging) return;
     dragging = false;
     card.classList.remove('dragging');
     card.parentElement?.classList.remove('swiping');
-    if (Math.abs(dx) > THRESHOLD) {
+    const speed = Math.abs(dx) / Math.max(1, Date.now() - startT);
+    if (moved && (Math.abs(dx) > THRESHOLD || (Math.abs(dx) > 20 && speed > FLICK_SPEED))) {
       decide('read', card, dx > 0 ? 'right' : 'left');
-    } else {
-      card.style.transform = '';
-      stampRead.style.opacity = 0;
+      return;
+    }
+    card.style.transform = '';
+    stampRead.style.opacity = 0;
+    // A tap (no drag): the left half of the card skips it to the left, the right half to the right.
+    if (!moved) {
+      const box = card.getBoundingClientRect();
+      decide('read', card, e.clientX < box.left + box.width / 2 ? 'left' : 'right');
     }
   };
-  card.addEventListener('pointerup', end);
-  card.addEventListener('pointercancel', end);
+  card.addEventListener('pointerup', finish);
+  card.addEventListener('pointercancel', (e) => { dragging = false; card.classList.remove('dragging'); card.style.transform = ''; stampRead.style.opacity = 0; });
 }
 
 
 function decide(action, card, direction = 'right') {
   if (busy) return;
   busy = true;
-  markSeen(card._item.id, action);
+  if (action === 'read') markRead(card._item);
   card.classList.add(direction === 'right' ? 'gone-right' : 'gone-left');
   setTimeout(() => {
     busy = false;
@@ -604,25 +749,76 @@ function buildSettings() {
   const topicButtons = state.meta.topics.map((t) => {
     const btn = el('button', {
     type: 'button',
-    class: 'chip' + (t.id === MUST_KNOW_ID ? ' chip-must' : ''),
+    class: 'chip',
     'data-topic': t.id,
     'aria-pressed': String(draft.topics.includes(t.id)),
     onclick: (e) => { toggleChip(e.currentTarget); updateTopicNote(); },
     text: t.label,
     });
     btn.style.setProperty("--accent", accentFor(t.id));
+    const icon = el('span', { class: 'chip-icon' });
+    icon.innerHTML = TOPIC_ICONS[t.id] || ''; // the same icon as this category's tab
+    btn.prepend(icon);
     return btn;
   });
   $('#topicChips').replaceChildren(...topicButtons);
+  $('#mustKnow').setAttribute('aria-pressed', String(draft.mustKnow));
 
 
   buildWheels();
+
+  renderSites();
 
   $('#sourceList').replaceChildren(...state.meta.sources.map((s) => el('li', {}, [
     el('strong', { text: s.name }),
     el('span', { text: ` — ${s.trust}` }),
   ])));
 }
+
+// ---------- my websites: the reader adds RSS/Atom feeds and switches each one on or off ----------
+function siteTitle(site) {
+  return site.name || site.url;
+}
+
+function renderSites() {
+  const list = $('#siteList');
+  list.hidden = !draft.sites.length;
+  list.replaceChildren(...draft.sites.map((site, i) => {
+    const box = el('input', { type: 'checkbox', checked: site.on, title: 'Show this website in the news' });
+    box.addEventListener('change', () => { draft.sites[i].on = box.checked; });
+    return el('li', { class: 'site' }, [
+      el('label', { class: 'site-on' }, [box, el('span', { text: siteTitle(site) })]),
+      el('button', {
+        type: 'button',
+        class: 'x',
+        'aria-label': 'Remove ' + siteTitle(site),
+        onclick: () => { draft.sites.splice(i, 1); renderSites(); },
+        text: '×',
+      }),
+    ]);
+  }));
+}
+
+function addSite() {
+  const input = $('#siteUrl');
+  const msg = $('#siteMsg');
+  const raw = input.value.trim();
+  let url = null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
+    if (u.hostname.includes('.')) url = u.href;
+  } catch { /* not an address */ }
+  if (!url) { msg.textContent = 'Paste a web address, for example https://example.com'; return; }
+  if (draft.sites.some((x) => x.url === url)) { msg.textContent = 'You already added that one.'; return; }
+  if (draft.sites.length >= MAX_SITES) { msg.textContent = `You can add up to ${MAX_SITES} websites.`; return; }
+  draft.sites.push({ url, name: new URL(url).hostname.replace(/^www\./, ''), on: true });
+  input.value = '';
+  msg.textContent = 'Added. Tap Save to see its news.';
+  renderSites();
+}
+
+$('#siteAdd').addEventListener('click', addSite);
+$('#siteUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSite(); } });
 
 function toggleChip(btn) {
   const pressed = btn.getAttribute('aria-pressed') !== 'true';
@@ -631,13 +827,15 @@ function toggleChip(btn) {
 
 // ---------- scroll wheels (time frame and card count) ----------
 const WHEEL_ITEM = 34;
+// Each unit has a wheel range; together they reach up to 100 years.
 const UNITS = [
-  { id: 'day', label: 'Day', hours: 24, max: 365 },
-  { id: 'week', label: 'Week', hours: 168, max: 52 },
-  { id: 'month', label: 'Month', hours: 720, max: 12 },
-  { id: 'year', label: 'Year', hours: 8760, max: 1 },
+  { id: 'hour', label: 'Hours', hours: 1, max: 999 },
+  { id: 'day', label: 'Days', hours: 24, max: 3650 },
+  { id: 'week', label: 'Weeks', hours: 168, max: 520 },
+  { id: 'month', label: 'Months', hours: 720, max: 1200 },  // a month is taken as 30 days
+  { id: 'year', label: 'Years', hours: 8760, max: 100 },    // a year is taken as 365 days
 ];
-let timeNumber = null, timeUnit = null, countWheel = null;
+let timeUnit = null, timeNumber = null, countWheel = null;
 
 // A simple rolling picker: scroll to pick a value; the centre item is the one selected.
 function makeWheel(container, values, current, format, onChange) {
@@ -673,30 +871,30 @@ function makeWheel(container, values, current, format, onChange) {
   return api;
 }
 
-function numberWheel(max, current) {
-  const values = Array.from({ length: max }, (_, i) => i + 1);
-  return makeWheel($('#timeNumber'), values, Math.min(current, max), String, null);
+// The largest unit that divides the saved hours evenly: 13 months shows as 13 Months, 100 weeks as 100 Weeks.
+function unitFor(hours) {
+  return [...UNITS].reverse().find((u) => hours % u.hours === 0) || UNITS[0];
 }
 
-function unitFor(hours) {
-  return UNITS.find((u) => hours % u.hours === 0 && hours / u.hours <= u.max) || UNITS[0];
+function numberWheel(unit, current) {
+  const values = Array.from({ length: unit.max }, (_, i) => i + 1);
+  return makeWheel($('#timeNumber'), values, Math.min(Math.max(1, current), unit.max), String, null);
 }
 
 function buildWheels() {
   const unit = unitFor(draft.hours);
-  const n = Math.max(1, Math.round(draft.hours / unit.hours));
+  timeNumber = numberWheel(unit, Math.round(draft.hours / unit.hours));
   timeUnit = makeWheel($('#timeUnit'), UNITS.map((u) => u.id), unit.id,
     (id) => UNITS.find((u) => u.id === id).label,
     (id) => {
       const u = UNITS.find((x) => x.id === id);
-      timeNumber = numberWheel(u.max, Math.round((timeNumber?.value || 1)));
-      timeNumber.value = Math.min(timeNumber.value, u.max);
+      timeNumber = numberWheel(u, timeNumber.value);
       timeNumber.sync();
     });
-  timeNumber = numberWheel(unit.max, n);
   countWheel = makeWheel($('#countWheel'), Array.from({ length: MAX_COUNT }, (_, i) => i + 1), draft.count, String, null);
 }
 
+// Total hours from the chosen number and unit.
 function timeHours() {
   const u = UNITS.find((x) => x.id === timeUnit.value);
   return timeNumber.value * u.hours;
@@ -745,10 +943,18 @@ $('#prefsForm').addEventListener('submit', async (e) => {
   }
   try {
     const hours = timeHours();
-    await savePrefs({ regions, topics, count, hours });
+    if (!hours) {
+      alert('Enter a number of 1 or more for the time frame.');
+      return;
+    }
+    if (hours > MAX_HOURS) {
+      alert('The time frame can go back up to 100 years.');
+      return;
+    }
+    await savePrefs({ regions, mustKnow: draft.mustKnow, topics, count, hours, sites: draft.sites });
     closeSettings(); // go back to the cards straight away
     renderTabs();
-    loadNews(); // fetch the cards for the new settings in the background (shows a loading message)
+    loadNews().then(refreshNews); // show the cards for the new settings, then fetch fresh stories
   } finally {
     btn.disabled = false;
   }
@@ -789,23 +995,53 @@ async function onSignOut() {
   await signOutUser();
 }
 
+// Combines two read lists, keeping one entry per story.
+function mergeRead(a, b) {
+  const byId = new Map();
+  for (const e of [...a, ...b]) if (e && e.id && !byId.has(e.id)) byId.set(e.id, e);
+  return [...byId.values()].slice(-READ_LIMIT);
+}
+
+let stopWatching = null; // stops the live listener for the previous account
+
+// Applies what the account holds (settings and read list). Runs at sign-in and whenever it changes on any device.
+async function applyCloud(cloud, { first = false } = {}) {
+  let changed = first;
+  if (cloud.prefs) {
+    const before = JSON.stringify([state.prefs.hours, state.prefs.sites]);
+    const incoming = JSON.stringify(sanitizePrefs(cloud.prefs, { regionIds: regionIds(), topicIds: topicIds() }));
+    if (incoming !== JSON.stringify(state.prefs)) {
+      changed = true;
+      applyPrefs(cloud.prefs);
+      if (JSON.stringify([state.prefs.hours, state.prefs.sites]) !== before) await loadNews(); // time frame or feeds changed
+    }
+  } else if (first) {
+    await saveCloudUser(state.user.uid, { prefs: state.prefs }); // first sign-in: keep the current choices
+  }
+  // Read stories: keep everything read on any device (the account list and this device's list, merged).
+  const cloudRead = cloud.read || [];
+  const merged = mergeRead(cloudRead, state.read);
+  if (merged.length !== cloudRead.length || merged.some((e, i) => e.id !== cloudRead[i]?.id)) {
+    changed = true;
+    setRead(merged);
+    if (merged.length !== cloudRead.length) saveRead();
+  }
+  if (!changed) return; // nothing new: leave the cards alone (a swipe in progress is not interrupted)
+  renderTabs();
+  renderStage();
+  renderStatus();
+}
+
 async function onAuthChange(user) {
   state.user = user;
   renderAccount();
-  if (!user) return;
+  if (stopWatching) { stopWatching(); stopWatching = null; }
+  if (!user) { saveLocalPrefs(); return; }   // signed out: keep the settings on this device
   try {
-    const cloud = (await loadCloudUser(user.uid)) || {};
-    const hoursBefore = state.prefs.hours;
-    if (cloud.prefs) {
-      applyPrefs(cloud.prefs);
-    } else {
-      await saveCloudUser(user.uid, { prefs: state.prefs }); // first sign-in: keep the current choices
-    }
-    if (cloud.seen && cloud.seen.date === state.date) state.seen = cloud.seen;
-    if (state.prefs.hours !== hoursBefore) await loadNews(); // the saved time frame differs from the one on screen
-    renderTabs();
-    renderStage();
-    renderStatus();
+    localStorage.removeItem(PREFS_KEY);       // signed in: the account is the one copy
+    await applyCloud(await loadCloudUser(user.uid) || {}, { first: true });
+    // Live: changes made on another device show up here straight away.
+    stopWatching = watchCloudUser(user.uid, (cloud) => { if (state.user?.uid === user.uid) applyCloud(cloud).catch((err) => console.error(err)); });
   } catch (err) {
     alert(`Signed in, but could not load your saved interests: ${err.message}`);
   }
@@ -821,19 +1057,33 @@ async function startAccount() {
 }
 
 
-// ---------- refresh ----------
-$('#refreshBtn').addEventListener('click', async () => {
-  const btn = $('#refreshBtn');
-  btn.disabled = true;
-  $('#status').textContent = 'Checking trusted outlets for new stories…';
+// ---------- refresh: pull down from the top of the page ----------
+let refreshing = false;
+let pullStart = null;
+
+async function refreshByPull() {
+  if (refreshing) return;
+  refreshing = true;
+  $('#status').textContent = 'Checking for new stories…';
   try {
-    await api(`/api/refresh?hours=${state.prefs.hours}`, { method: 'POST' });
-    await loadNews();
-  } catch (err) {
-    $('#status').textContent = `Refresh failed: ${err.message}`;
+    await refreshNews();
   } finally {
-    btn.disabled = false;
+    refreshing = false;
+    renderStatus();
   }
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const atTop = (document.scrollingElement?.scrollTop ?? 0) === 0;
+  pullStart = atTop && !e.target.closest('a, button, input, #settings') ? { x: e.clientX, y: e.clientY } : null;
+});
+
+document.addEventListener('pointerup', (e) => {
+  if (!pullStart) return;
+  const dy = e.clientY - pullStart.y;
+  const dx = Math.abs(e.clientX - pullStart.x);
+  pullStart = null;
+  if (dy > 120 && dx < 60) refreshByPull();
 });
 
 init().catch((err) => setState(`Could not start Gist: ${err.message}`, true));
