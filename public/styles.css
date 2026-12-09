@@ -750,8 +750,8 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row-head .chip-must { flex: none; }
 
-/* Cards: the text always keeps its standard size; a very long story scrolls inside its card */
-.card { overflow-x: hidden; overflow-y: auto; }
+/* Cards: the text always keeps its standard size, and the card grows to fit its text. No scrolling inside a card. */
+.card { overflow: hidden; }
 .card { --head-base: 24px; }
 .headline { font-size: var(--head-base); }
 .body p { font-size: 17px; }

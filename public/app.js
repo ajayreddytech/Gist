@@ -448,15 +448,12 @@ function fitStage() {
   const stage = $("#stage");
   const card = stage.lastElementChild;
   if (!card || !card.classList.contains("card")) return;
-  const top = stage.getBoundingClientRect().top;
-  const reserve = window.innerWidth >= 768 ? 190 : 260; // room for the question box, status and tabs
-  const maxH = Math.max(380, window.innerHeight - top - reserve);
+  // The card is as tall as its content needs (never a scroll inside it); the text keeps its standard size.
   const natural = measureCard(card);
-  stage.style.height = Math.round(Math.min(Math.max(natural, 260), maxH)) + "px";
+  stage.style.height = Math.round(Math.max(natural, 260)) + "px";
 }
 
 // The height the card wants: its content, measured while laid out in normal flow.
-// The text always keeps its standard size. A very long story scrolls inside its card instead.
 function measureCard(card) {
   card.style.position = "relative";
   card.style.inset = "auto";
