@@ -683,6 +683,7 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .site-add button { white-space: nowrap; }
 .site-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .site-list[hidden] { display: none; }
+.sub-sec { margin-top: 18px; }
 .site { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
 .site-on { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
 .site-on input { width: 18px; height: 18px; flex: none; accent-color: var(--blue, #3b82f6); }
@@ -749,13 +750,12 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 .row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row-head .chip-must { flex: none; }
 
-/* Cards: one fixed box, no scrolling; the text shrinks to fit (--fit is set by the app) */
-.card { overflow: hidden; }
-.card.tall { overflow-y: auto; }
+/* Cards: the text always keeps its standard size; a very long story scrolls inside its card */
+.card { overflow-x: hidden; overflow-y: auto; }
 .card { --head-base: 24px; }
-.headline { font-size: calc(var(--head-base) * var(--fit, 1)); }
-.body p { font-size: calc(17px * var(--fit, 1)); }
-.body .why p { font-size: calc(16px * var(--fit, 1)); }
+.headline { font-size: var(--head-base); }
+.body p { font-size: 17px; }
+.body .why p { font-size: 16px; }
 @media (min-width: 900px) { .card { --head-base: 26px; } }
 @media (max-width: 359px) { .card { --head-base: 21px; } }
 
@@ -767,6 +767,10 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 }
 .card-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card-link:hover { background: rgba(255,255,255,.16); }
+/* The headline keeps clear of the icon, and the icon is a little see-through so the words under it still read */
+.card .headline { padding-right: 60px; }
+.card-link { opacity: .7; }
+.card-link:hover, .card-link:focus-visible { opacity: 1; }
 
 /* News card: the same comfortable space inside on all four sides */
 .card { padding: 26px; }

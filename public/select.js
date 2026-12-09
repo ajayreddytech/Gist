@@ -9,6 +9,10 @@
 // Stories from the reader's own websites all belong to this place.
 export const SITES_ID = 'my-sites';
 export const MAX_SITES = 8;
+// People the reader follows: each one has its own tab, named "person:<name>".
+export const PERSON_PREFIX = 'person:';
+export const MAX_PEOPLE = 8;
+export const MAX_NAME = 60;
 // The time frame can go back up to 100 years (any number of hours, days, weeks, months or years).
 export const MAX_HOURS = 100 * 8760;
 // How far back stories may be. "hours" is what the server uses.
@@ -39,7 +43,38 @@ export const DEFAULT_PREFS = {
   count: 5,       // cards per region
   hours: 48,      // time frame: how far back stories may be
   sites: [],      // the reader's own feeds: { url, name, on } (on = shown in the news)
+  people: [],     // people the reader follows: { name, on }
+  order: [],      // the order of the tabs in the floating bar (tab ids), kept on the account
 };
+
+export function sanitizePeople(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const p of input) {
+    const name = String(p?.name || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+    const key = name.toLowerCase();
+    if (name.length < 2 || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, on: p?.on !== false });
+    if (out.length >= MAX_PEOPLE) break;
+  }
+  return out;
+}
+
+export function sanitizeOrder(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of input) {
+    const tab = String(id || '').slice(0, 120);
+    if (!tab || seen.has(tab)) continue;
+    seen.add(tab);
+    out.push(tab);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
 
 export function sanitizeSites(input) {
   if (!Array.isArray(input)) return [];
@@ -65,7 +100,10 @@ export function sanitizePrefs(input, { regionIds = [], topicIds = [] } = {}) {
   let count = Math.round(Number(input?.count));
   if (!Number.isFinite(count)) count = DEFAULT_PREFS.count;
   count = Math.min(MAX_COUNT, Math.max(1, count));
-  return { regions, mustKnow: true, topics, count, hours: normalizeHours(input?.hours), sites: sanitizeSites(input?.sites) };
+  return {
+    regions, mustKnow: true, topics, count, hours: normalizeHours(input?.hours),
+    sites: sanitizeSites(input?.sites), people: sanitizePeople(input?.people), order: sanitizeOrder(input?.order),
+  };
 }
 
 // A place tab: its stories, most important first. With Must-know on, only stories confirmed by 2+ outlets.
@@ -73,7 +111,7 @@ export function sanitizePrefs(input, { regionIds = [], topicIds = [] } = {}) {
 export function selectCards(stories, prefs, regionId) {
   const inRegion = stories
     .filter((s) => s.regions.includes(regionId))
-    .filter((s) => !prefs.mustKnow || regionId === SITES_ID || s.confirmedBy >= 2)
+    .filter((s) => !prefs.mustKnow || regionId === SITES_ID || regionId.startsWith(PERSON_PREFIX) || s.confirmedBy >= 2)
     .sort((a, b) => b.score - a.score);
   return { items: inRegion.slice(0, prefs.count), available: inRegion.length };
 }

@@ -99,11 +99,12 @@
         <section class="panel">
           <h3 class="sec-title">My websites</h3>
           <div class="site-add">
-            <input type="text" id="siteUrl" class="search" placeholder="Paste a link" autocomplete="off" inputmode="url" />
+            <input type="text" id="siteUrl" class="search" placeholder="Paste a link or type a name" autocomplete="off" maxlength="200" />
             <button type="button" id="siteAdd" class="ghost">Add</button>
           </div>
           <p class="fine" id="siteMsg" role="status"></p>
           <ul id="siteList" class="site-list" hidden></ul>
+          <ul id="personList" class="site-list" hidden></ul>
         </section>
 
         <div class="sheet-foot">

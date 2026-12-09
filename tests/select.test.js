@@ -64,3 +64,19 @@ test('time frame is kept only if it is one of the allowed choices', () => {
   assert.equal(sanitizePrefs({ hours: 100 * 8760 + 1 }, opts).hours, 48);
   assert.equal(sanitizePrefs({}, opts).hours, 48);
 });
+
+test('people and the tab order are kept, cleaned and de-duplicated', async () => {
+  const { sanitizePeople, sanitizeOrder, PERSON_PREFIX, MAX_PEOPLE } = await import('../public/select.js');
+  const people = sanitizePeople([{ name: '  Jane   Doe ', on: false }, { name: 'jane doe' }, { name: 'X' }, { name: 'Ann Lee' }]);
+  assert.deepEqual(people, [{ name: 'Jane Doe', on: false }, { name: 'Ann Lee', on: true }]);
+  assert.equal(sanitizePeople(Array.from({ length: 20 }, (_, i) => ({ name: 'Person ' + i }))).length, MAX_PEOPLE);
+  assert.deepEqual(sanitizeOrder(['world', 'topic:sports', 'world', '']), ['world', 'topic:sports']);
+  assert.deepEqual(sanitizePrefs({ people: [{ name: 'Jane Doe' }], order: ['canada'] }, opts).order, ['canada']);
+  assert.equal(PERSON_PREFIX, 'person:');
+});
+
+test('a person tab shows their stories even when they are confirmed by one outlet', async () => {
+  const { PERSON_PREFIX } = await import('../public/select.js');
+  const mine = [{ id: 'p1', title: 'Jane Doe speaks', regions: [PERSON_PREFIX + 'Jane Doe'], topics: [], confirmedBy: 1, score: 2 }];
+  assert.equal(selectCards(mine, DEFAULT_PREFS, PERSON_PREFIX + 'Jane Doe').items.length, 1);
+});

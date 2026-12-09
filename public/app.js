@@ -1,12 +1,14 @@
 // Gist front end: region tabs, the swipe card stack, interests, and the account panel.
-import { DEFAULT_PREFS, MAX_COUNT, MAX_HOURS, MAX_SITES, SITES_ID, sanitizePrefs, selectCards, selectTopic, readFilter } from './select.js';
+import { DEFAULT_PREFS, MAX_COUNT, MAX_HOURS, MAX_SITES, MAX_PEOPLE, MAX_NAME, SITES_ID, PERSON_PREFIX, sanitizePrefs, selectCards, selectTopic, readFilter } from './select.js';
 import { TOPIC_ICONS } from './icons.js';
 import { isConfigured, initAccount, signInWithGoogle, signOutUser, loadCloudUser, saveCloudUser, watchCloudUser } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
-// Settings are also kept on this device, so they survive a restart even before sign-in finishes.
-// Once signed in, the account copy is the one that counts. Read state lives in the reader's account.
-const PREFS_KEY = 'gist.prefs';
+// Settings are also kept on this device, with the time they were last changed. They show at once on
+// opening, and the newer of the device copy and the account copy is the one that is kept.
+// Read state lives in the reader's account.
+const SETTINGS_KEY = 'gist.settings';
+const OLD_PREFS_KEY = 'gist.prefs';   // settings kept by earlier versions (no time stamp)
 const READ_LIMIT = 1500;   // how many read stories are remembered
 
 const state = {
@@ -17,11 +19,11 @@ const state = {
   summaryMode: null,
   errors: [],
   prefs: null,       // the reader's current choices
+  prefsAt: 0,        // when the choices were last changed (ms), on any device
   current: null,     // region tab currently shown
   user: null,        // signed-in user, or null
   read: [],          // stories already read, kept across days: [{ id, title, d }]
   isRead: null,      // test for "already read", rebuilt when read changes
-  unread: null,      // cached list of stories not yet read, reset when stories or read change
 };
 
 // ---------- small helpers ----------
@@ -42,7 +44,6 @@ function el(tag, attrs = {}, children = []) {
 function setRead(entries) {
   state.read = entries.slice(-READ_LIMIT);
   state.isRead = readFilter(state.read);
-  state.unread = null;
 }
 
 function saveRead() {
@@ -51,12 +52,6 @@ function saveRead() {
 
 function isRead(item) {
   return state.isRead ? state.isRead(item) : false;
-}
-
-// Stories the reader has not read yet (all places, before the place and category filters).
-function unreadStories() {
-  if (!state.unread) state.unread = state.stories.filter((s) => !isRead(s));
-  return state.unread;
 }
 
 function markRead(item) {
@@ -80,9 +75,12 @@ function topicLabel(id) {
 const TOPIC_TAB = 'topic:';
 const isTopicTab = (id) => String(id).startsWith(TOPIC_TAB);
 const topicOf = (id) => String(id).slice(TOPIC_TAB.length);
+const isPersonTab = (id) => String(id).startsWith(PERSON_PREFIX);
+const personOf = (id) => String(id).slice(PERSON_PREFIX.length);
 
 function regionLabel(id) {
   if (isTopicTab(id)) return topicLabel(topicOf(id)) || 'Category';
+  if (isPersonTab(id)) return personOf(id);
   if (id === SITES_ID) return "My sites";
   return state.meta.regions.find((r) => r.id === id)?.label || id;
 }
@@ -107,28 +105,32 @@ function applyPrefs(raw) {
   if (!state.prefs.regions.length) state.prefs.regions = DEFAULT_PREFS.regions.filter((r) => regionIds().includes(r));
 }
 
-// The device keeps a copy only while nobody is signed in. Once signed in, the account is the one copy.
-function saveLocalPrefs() {
+// The copy kept on this device: the settings and the time they were last changed.
+function readDevice() {
   try {
-    if (state.user) localStorage.removeItem(PREFS_KEY);
-    else localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
-  } catch { /* private mode or full storage: the account copy still works */ }
-}
-
-function localPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (saved?.prefs) return { prefs: saved.prefs, at: Number(saved.at) || 0 };
+    const old = JSON.parse(localStorage.getItem(OLD_PREFS_KEY) || 'null');
+    return old ? { prefs: old, at: 0 } : null;
   } catch {
     return null;
   }
 }
 
+function writeDevice() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ prefs: state.prefs, at: state.prefsAt }));
+  } catch { /* private mode or full storage: the account copy still works */ }
+}
+
+// Saves the settings on this device at once, and to the account when signed in.
 async function savePrefs(next) {
   applyPrefs(next);
-  saveLocalPrefs();
+  state.prefsAt = Date.now();
+  writeDevice();
   if (state.user) {
     try {
-      await saveCloudUser(state.user.uid, { prefs: state.prefs });
+      await saveCloudUser(state.user.uid, { prefs: state.prefs, prefsAt: state.prefsAt });
     } catch (err) {
       console.error('[gist] prefs not saved', err);
       alert(`Could not save your settings to your account: ${err.message}`);
@@ -139,22 +141,24 @@ async function savePrefs(next) {
 // ---------- loading ----------
 async function init() {
   state.meta = await api('/api/meta');
-  applyPrefs(localPrefs() || DEFAULT_PREFS);
+  const device = readDevice();
+  applyPrefs(device?.prefs || DEFAULT_PREFS);
+  state.prefsAt = device?.at || 0;
   await loadNews();
   if (newsIsStale()) refreshNews(); // older than an hour: fetch fresh stories in the background
   await startAccount();
 }
 
-// The news for the chosen time frame and the reader's own feeds. Time frames are cut from one daily pool, so this is quick.
+// The news for the chosen time frame and the reader's own feeds and people. Time frames are cut from one daily pool, so this is quick.
 async function loadNews({ quiet = false } = {}) {
   renderTabs();
   if (!quiet) setState('Loading today\'s news…');
   const params = new URLSearchParams({ hours: String(state.prefs.hours) });
   for (const site of state.prefs.sites.filter((s) => s.on)) params.append('site', site.url);
+  for (const person of state.prefs.people.filter((p) => p.on)) params.append('person', person.name);
   try {
     const feed = await api(`/api/news?${params}`);
     state.stories = feed.stories;
-    state.unread = null;
     state.date = feed.date;
     state.generatedAt = feed.generatedAt;
     state.summaryMode = feed.summaryMode;
@@ -183,22 +187,31 @@ function newsIsStale() {
   return !state.generatedAt || Date.now() - Date.parse(state.generatedAt) > 60 * 60e3;
 }
 
-// Places in the order the reader arranged them in the floating bar.
+// Tabs in the floating bar: places, "My sites", categories and people. The reader's own order is kept
+// (from the account or this device); a tab not yet placed goes at the end.
 // "My sites" appears when the reader has at least one of their own websites switched on.
 function shownRegions() {
   const known = new Set(state.meta.regions.map((r) => r.id));
   const list = state.prefs.regions.filter((id) => known.has(id));
   if (state.prefs.sites.some((s) => s.on)) list.push(SITES_ID);
   for (const t of state.prefs.topics) list.push(TOPIC_TAB + t); // each chosen category gets its own tab
-  return list;
+  for (const p of state.prefs.people) if (p.on) list.push(PERSON_PREFIX + p.name); // each person gets their own tab
+  const rank = new Map(state.prefs.order.map((id, i) => [id, i]));
+  const at = (id) => (rank.has(id) ? rank.get(id) : Infinity);
+  return list
+    .map((id, i) => ({ id, i }))
+    .sort((a, b) => (at(a.id) === at(b.id) ? a.i - b.i : at(a.id) < at(b.id) ? -1 : 1))
+    .map((x) => x.id);
 }
 
-// Cards for one tab. Each story is shown only once across all tabs: it stays in the first tab (in tab order) that picks it.
+// Cards for one tab: its fixed set of stories, the best ones for that tab. A story is in the set of the first
+// tab (in tab order) that picks it. Stories read stay in the set, so reading one takes it off the count
+// without moving the others; the count goes back up when a story is brought back.
 function feedFor(region) {
   const taken = [];                       // { id, title } of stories already given to an earlier tab
   for (const id of shownRegions()) {
     const isTaken = readFilter(taken);
-    const pool = unreadStories().filter((s) => !isTaken(s));
+    const pool = state.stories.filter((s) => !isTaken(s));
     const feed = isTopicTab(id)
       ? selectTopic(pool, state.prefs, topicOf(id))
       : selectCards(pool, state.prefs, id);
@@ -208,12 +221,21 @@ function feedFor(region) {
   return { items: [], available: 0 };
 }
 
-// The icon on a tab: an icon for categories, the place code otherwise.
+// The cards still to read in one tab (read stories are left out).
+function unseenItems(region) {
+  return feedFor(region).items.filter((s) => !isRead(s));
+}
+
+// The icon on a tab: an icon for categories, the initials for people, the place code otherwise.
 function tabIcon(id) {
   if (isTopicTab(id)) {
     const span = el('span', { class: 'tab-icon topic-icon' });
     span.innerHTML = TOPIC_ICONS[topicOf(id)] || '';
     return span;
+  }
+  if (isPersonTab(id)) {
+    const initials = personOf(id).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 3).toUpperCase();
+    return el('span', { class: 'tab-icon code', text: initials });
   }
   const code = regionIcon(id);
   return el('span', { class: /^[A-Z]{3}$/.test(code) ? 'tab-icon code' : 'tab-icon', text: code });
@@ -316,9 +338,10 @@ function endDrag() {
   tab.style.transform = '';
   setTimeout(() => { suppressClick = false; }, 60);
   const order = [...$('#tabs').querySelectorAll('.tab[data-id]')].map((t) => t.dataset.id);
-  const p = state.prefs;
-  if (order.join(',') === p.regions.join(',')) return;
-  savePrefs({ regions: order, topics: p.topics, count: p.count, hours: p.hours });
+  if (order.join(',') === shownRegions().join(',')) return;
+  const known = new Set(state.meta.regions.map((r) => r.id));
+  // The whole bar order is kept (places, My sites, categories and people). Places also keep their own order.
+  savePrefs({ ...state.prefs, regions: order.filter((id) => known.has(id)), order });
   renderTabs();
 }
 
@@ -351,11 +374,6 @@ function renderTabs() {
       el('span', { class: 'n', text: left ? `${left}` : '✓' }),
     ]);
   }));
-}
-
-// Cards waiting in one place (read stories were already left out).
-function unseenItems(region) {
-  return feedFor(region).items;
 }
 
 // ---------- last read: the icon brings the most recently read story back as a card ----------
@@ -395,7 +413,7 @@ function renderStage() {
 
   const feed = feedFor(state.current);
   const total = feed.items.length;
-  const stack = unseenItems(state.current);
+  const stack = feed.items.filter((s) => !isRead(s));
   const note = feed.available < state.prefs.count && feed.available > 0 && hasFilters()
     ? ` · only ${feed.available} matched`
     : '';
@@ -435,29 +453,17 @@ function fitStage() {
   const maxH = Math.max(380, window.innerHeight - top - reserve);
   const natural = measureCard(card);
   stage.style.height = Math.round(Math.min(Math.max(natural, 260), maxH)) + "px";
-  fitCard(card);
 }
 
 // The height the card wants: its content, measured while laid out in normal flow.
+// The text always keeps its standard size. A very long story scrolls inside its card instead.
 function measureCard(card) {
-  card.classList.remove("tall");
-  card.style.setProperty("--fit", 1);
   card.style.position = "relative";
   card.style.inset = "auto";
   const h = card.offsetHeight;
   card.style.position = "";
   card.style.inset = "";
   return h;
-}
-
-// Only when a very long story is taller than the screen: the text is made smaller so all of it still shows.
-function fitCard(card) {
-  let fit = 1;
-  card.style.setProperty("--fit", fit);
-  while (card.scrollHeight > card.clientHeight + 1 && fit > 0.5) {
-    fit = Math.round((fit - 0.02) * 100) / 100;
-    card.style.setProperty("--fit", fit);
-  }
 }
 
 window.addEventListener("resize", fitStage);
@@ -768,6 +774,7 @@ function buildSettings() {
   buildWheels();
 
   renderSites();
+  renderPeople();
 
   $('#sourceList').replaceChildren(...state.meta.sources.map((s) => el('li', {}, [
     el('strong', { text: s.name }),
@@ -799,10 +806,17 @@ function renderSites() {
   }));
 }
 
+// One box for both: a web address is added as a website, anything else as a person's name.
+function looksLikeLink(raw) {
+  return /^https?:\/\//i.test(raw) || (!/\s/.test(raw) && /^[^/\s]+\.[a-z]{2,}(\/\S*)?$/i.test(raw));
+}
+
 function addSite() {
   const input = $('#siteUrl');
   const msg = $('#siteMsg');
   const raw = input.value.trim();
+  if (!raw) { msg.textContent = 'Paste a link, or type a person\'s name.'; return; }
+  if (!looksLikeLink(raw)) { addPerson(raw); return; }
   let url = null;
   try {
     const u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
@@ -819,6 +833,39 @@ function addSite() {
 
 $('#siteAdd').addEventListener('click', addSite);
 $('#siteUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSite(); } });
+
+// ---------- people: the reader types a name, and gets news about that person in their own tab ----------
+function renderPeople() {
+  const list = $('#personList');
+  list.hidden = !draft.people.length;
+  list.replaceChildren(...draft.people.map((person, i) => {
+    const box = el('input', { type: 'checkbox', checked: person.on, title: 'Show news about this person' });
+    box.addEventListener('change', () => { draft.people[i].on = box.checked; });
+    return el('li', { class: 'site' }, [
+      el('label', { class: 'site-on' }, [box, el('span', { text: person.name })]),
+      el('button', {
+        type: 'button',
+        class: 'x',
+        'aria-label': 'Remove ' + person.name,
+        onclick: () => { draft.people.splice(i, 1); renderPeople(); },
+        text: '×',
+      }),
+    ]);
+  }));
+}
+
+function addPerson(raw) {
+  const input = $('#siteUrl');
+  const msg = $('#siteMsg');
+  const name = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  if (name.length < 2) { msg.textContent = 'Type a name, for example Jane Doe.'; return; }
+  if (draft.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'You already added that person.'; return; }
+  if (draft.people.length >= MAX_PEOPLE) { msg.textContent = `You can add up to ${MAX_PEOPLE} people.`; return; }
+  draft.people.push({ name, on: true });
+  input.value = '';
+  msg.textContent = 'Added. Tap Save to see their news.';
+  renderPeople();
+}
 
 function toggleChip(btn) {
   const pressed = btn.getAttribute('aria-pressed') !== 'true';
@@ -951,7 +998,7 @@ $('#prefsForm').addEventListener('submit', async (e) => {
       alert('The time frame can go back up to 100 years.');
       return;
     }
-    await savePrefs({ regions, mustKnow: draft.mustKnow, topics, count, hours, sites: draft.sites });
+    await savePrefs({ regions, mustKnow: draft.mustKnow, topics, count, hours, sites: draft.sites, people: draft.people, order: state.prefs.order });
     closeSettings(); // go back to the cards straight away
     renderTabs();
     loadNews().then(refreshNews); // show the cards for the new settings, then fetch fresh stories
@@ -1004,19 +1051,28 @@ function mergeRead(a, b) {
 
 let stopWatching = null; // stops the live listener for the previous account
 
+// The settings that change which news is loaded.
+const newsKey = (p) => JSON.stringify([p.hours, p.sites, p.people]);
+
 // Applies what the account holds (settings and read list). Runs at sign-in and whenever it changes on any device.
+// Settings: whichever copy was changed last is kept (the account or this device), and the other one is updated to match.
 async function applyCloud(cloud, { first = false } = {}) {
   let changed = first;
-  if (cloud.prefs) {
-    const before = JSON.stringify([state.prefs.hours, state.prefs.sites]);
+  const cloudAt = Number(cloud.prefsAt) || 0;
+  if (cloud.prefs && cloudAt >= state.prefsAt) {
+    // The account has the latest choices: show them.
+    const before = newsKey(state.prefs);
     const incoming = JSON.stringify(sanitizePrefs(cloud.prefs, { regionIds: regionIds(), topicIds: topicIds() }));
     if (incoming !== JSON.stringify(state.prefs)) {
       changed = true;
       applyPrefs(cloud.prefs);
-      if (JSON.stringify([state.prefs.hours, state.prefs.sites]) !== before) await loadNews(); // time frame or feeds changed
+      if (newsKey(state.prefs) !== before) await loadNews(); // time frame, websites or people changed
     }
-  } else if (first) {
-    await saveCloudUser(state.user.uid, { prefs: state.prefs }); // first sign-in: keep the current choices
+    state.prefsAt = cloudAt;
+    writeDevice();
+  } else if (first || cloudAt < state.prefsAt) {
+    // This device has the latest choices (changed while signed out, or before sign-in finished): keep them in the account.
+    await saveCloudUser(state.user.uid, { prefs: state.prefs, prefsAt: state.prefsAt });
   }
   // Read stories: keep everything read on any device (the account list and this device's list, merged).
   const cloudRead = cloud.read || [];
@@ -1036,9 +1092,8 @@ async function onAuthChange(user) {
   state.user = user;
   renderAccount();
   if (stopWatching) { stopWatching(); stopWatching = null; }
-  if (!user) { saveLocalPrefs(); return; }   // signed out: keep the settings on this device
+  if (!user) return;                          // signed out: the settings stay on this device
   try {
-    localStorage.removeItem(PREFS_KEY);       // signed in: the account is the one copy
     await applyCloud(await loadCloudUser(user.uid) || {}, { first: true });
     // Live: changes made on another device show up here straight away.
     stopWatching = watchCloudUser(user.uid, (cloud) => { if (state.user?.uid === user.uid) applyCloud(cloud).catch((err) => console.error(err)); });
