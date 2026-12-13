@@ -737,7 +737,7 @@ button.ghost { background: transparent; border-color: var(--line); color: var(--
 
 /* Settings: categories pack together, short ones next to long ones, no empty gaps */
 #topicChips { display: flex; flex-wrap: wrap; gap: 8px; }
-#topicChips .chip { flex: 0 0 auto; width: auto; min-height: 0; padding: 8px 12px; font-size: 14px; }
+#topicChips .chip { flex: 1 1 auto; justify-content: center; width: auto; min-height: 0; padding: 8px 12px; font-size: 14px; white-space: nowrap; }
 .must-row { margin-top: 12px; }
 
 /* Settings: clear space between Places, its search box, and the time frame and cards */
