@@ -885,10 +885,12 @@ let timeUnit = null, timeNumber = null, countWheel = null;
 function makeWheel(container, values, current, format, onChange) {
   const list = el('div', { class: 'wheel-list' }, values.map((v) => el('div', { class: 'wheel-item', text: format(v) })));
   container.replaceChildren(el('div', { class: 'wheel' }, list));
+  let ignoreUntil = 0; // scroll events just after we line the wheel up are not the reader's moves
   const api = {
     value: current,
     sync() {
       const i = Math.max(0, values.indexOf(api.value));
+      ignoreUntil = Date.now() + 600;
       list.scrollTop = i * WHEEL_ITEM;
       mark();
     },
@@ -907,6 +909,7 @@ function makeWheel(container, values, current, format, onChange) {
   list.addEventListener('scroll', () => {
     const i = Math.min(values.length - 1, Math.max(0, Math.round(list.scrollTop / WHEEL_ITEM)));
     mark();
+    if (Date.now() < ignoreUntil) return;
     if (values[i] !== api.value) {
       api.value = values[i];
       if (onChange) onChange(values[i]);
@@ -956,6 +959,8 @@ function openSettings() {
   buildSettings();
   $('#settings').hidden = false;
   requestAnimationFrame(syncWheels);
+  // Again a moment later: on a cold start the panel can still be settling, so the first move can be lost.
+  setTimeout(syncWheels, 350);
 }
 
 function closeSettings() {
