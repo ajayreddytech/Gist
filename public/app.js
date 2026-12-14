@@ -58,9 +58,23 @@ function isRead(item) {
 
 function markRead(item) {
   if (isRead(item)) return;
-  setRead([...state.read, { id: item.id, title: item.title || '', link: item.link || '', d: state.date }]);
+  setRead([...state.read, { id: item.id, title: item.title || '', link: item.link || '', d: state.date, at: Date.now() }]);
   saveRead();
 }
+
+// Clears the whole reading list, from every day. The time is saved with the account, so every device drops
+// what it had read before that time (a device that was offline cannot bring the old list back).
+function clearReadList() {
+  if (!confirm('Clear your whole reading list? Every story you marked as read, from all days, will show again.')) return;
+  setRead([]);
+  if (state.user) {
+    saveCloudUser(state.user.uid, { read: [], readReset: Date.now() }).catch((err) => console.error('[gist] reading list not cleared', err));
+  }
+  renderTabs();
+  renderStage();
+  renderStatus();
+}
+$('#clearRead').addEventListener('click', clearReadList);
 
 // ---------- cycles: one time frame is one cycle. Unread cards carry over; each new cycle's cards go at the back ----------
 const STACK_KEY = 'gist.stack';
@@ -89,14 +103,18 @@ function pendingFor(tab) {
 function startCycle() {
   const now = Date.now();
   const tabs = {};
-  const queued = new Set();
+  const taken = []; // { id, title } of every card already in the stack, in any category: the same story is never added twice
   for (const [tab, list] of Object.entries(state.stack?.tabs || {})) {
     tabs[tab] = list.filter((s) => !isRead(s));
-    for (const s of tabs[tab]) queued.add(s.id);
+    for (const s of tabs[tab]) taken.push({ id: s.id, title: s.title });
   }
   for (const tab of shownRegions()) {
-    const fresh = feedFor(tab).items.filter((s) => !isRead(s) && !queued.has(s.id));
-    for (const s of fresh) queued.add(s.id);
+    const fresh = [];
+    for (const s of feedFor(tab).items) {
+      if (isRead(s) || readFilter(taken)(s)) continue;
+      fresh.push(s);
+      taken.push({ id: s.id, title: s.title });
+    }
     tabs[tab] = [...(tabs[tab] || []), ...fresh].slice(0, STACK_LIMIT);
   }
   state.stack = { start: now, hours: state.prefs.hours, tabs, updated: now };
@@ -206,6 +224,11 @@ async function loadNews({ quiet = false } = {}) {
   const params = new URLSearchParams({ hours: String(state.prefs.hours) });
   for (const site of state.prefs.sites.filter((s) => s.on)) params.append('site', site.url);
   for (const person of state.prefs.people.filter((p) => p.on)) params.append('person', person.name);
+  // Older time frames search the web for the chosen places and categories.
+  for (const tab of shownRegions()) {
+    if (isTopicTab(tab)) params.append('topic', topicOf(tab));
+    else if (tab !== SITES_ID && !isPersonTab(tab)) params.append('place', tab);
+  }
   try {
     const feed = await api(`/api/news?${params}`);
     state.stories = feed.stories;
@@ -455,6 +478,13 @@ function setState(text, isError = false) {
 
 function renderStage() {
   const stage = $('#stage');
+
+  // Cards wait until the read list is known, so cards already read are not shown first and then removed.
+  if (!state.readReady) {
+    stage.replaceChildren(el('div', { class: 'state' }, el('p', { text: 'Loading your news…' })));
+    $('#progress').textContent = '';
+    return;
+  }
 
   if (!state.current) {
     stage.replaceChildren(emptyState('⚙', 'No regions selected', 'Open My interests and choose at least one region.'));
@@ -1000,14 +1030,21 @@ function syncWheels() {
   countWheel?.sync();
 }
 
+// Lines the wheels up with the saved values. On a phone the panel can take a moment to lay out, and a wheel
+// that is not laid out cannot be moved (it would show the first value), so keep trying until all three are laid out.
+function alignWheels(tries = 60) {
+  syncWheels();
+  const lists = ['#timeUnit', '#timeNumber', '#countWheel'].map((s) => document.querySelector(`${s} .wheel-list`));
+  if (tries > 0 && lists.some((l) => !l || l.clientHeight === 0)) requestAnimationFrame(() => alignWheels(tries - 1));
+  else setTimeout(syncWheels, 350); // one more pass once the panel has settled
+}
+
 function openSettings() {
   document.body.classList.add("settings-open");
   renderAccount();
   buildSettings();
   $('#settings').hidden = false;
-  requestAnimationFrame(syncWheels);
-  // Again a moment later: on a cold start the panel can still be settling, so the first move can be lost.
-  setTimeout(syncWheels, 350);
+  alignWheels();
 }
 
 function closeSettings() {
@@ -1126,7 +1163,10 @@ async function applyCloud(cloud, { first = false } = {}) {
   // Read stories first: keep everything read on any device (the account list and this device's list, merged).
   // Compared with this device's list: on a fresh open this device's list is empty, so the account's list must be taken in.
   const cloudRead = cloud.read || [];
-  const merged = mergeRead(cloudRead, state.read);
+  // Stories read before the reading list was last cleared are dropped here too.
+  const resetAt = Number(cloud.readReset) || 0;
+  const deviceRead = resetAt ? state.read.filter((e) => (e.at || 0) > resetAt) : state.read;
+  const merged = mergeRead(cloudRead, deviceRead);
   if (merged.length !== state.read.length || merged.some((e, i) => e.id !== state.read[i]?.id)) {
     changed = true;
     setRead(merged);
@@ -1154,8 +1194,7 @@ async function onAuthChange(user) {
   renderAccount();
   if (stopWatching) { stopWatching(); stopWatching = null; }
   if (!user) {                                // signed out: the settings and cards stay on this device
-    state.readReady = true;
-    if (state.stories.length) { ensureCycle(); renderTabs(); renderStage(); renderStatus(); }
+    finishReadLoad();
     return;
   }
   try {
@@ -1164,15 +1203,27 @@ async function onAuthChange(user) {
     stopWatching = watchCloudUser(user.uid, (cloud) => { if (state.user?.uid === user.uid) applyCloud(cloud).catch((err) => console.error(err)); });
   } catch (err) {
     alert(`Signed in, but could not load your saved interests: ${err.message}`);
+    finishReadLoad(); // show the cards anyway, rather than waiting forever
   }
+}
+
+// The read list is known now: the cards can be shown, and a new cycle may start.
+function finishReadLoad() {
+  state.readReady = true;
+  if (state.stories.length) ensureCycle();
+  renderTabs();
+  renderStage();
+  renderStatus();
 }
 
 async function startAccount() {
   renderAccount();
   try {
-    await initAccount(onAuthChange);
+    const on = await initAccount(onAuthChange);
+    if (!on) finishReadLoad(); // sign-in is not set up: nothing to load from the account
   } catch (err) {
     console.error('[gist] sign-in unavailable:', err);
+    finishReadLoad();
   }
 }
 

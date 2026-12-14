@@ -111,7 +111,7 @@ export function sanitizePrefs(input, { regionIds = [], topicIds = [] } = {}) {
 export function selectCards(stories, prefs, regionId) {
   const inRegion = stories
     .filter((s) => s.regions.includes(regionId))
-    .filter((s) => !prefs.mustKnow || regionId === SITES_ID || regionId.startsWith(PERSON_PREFIX) || s.confirmedBy >= 2)
+    .filter((s) => !prefs.mustKnow || regionId === SITES_ID || regionId.startsWith(PERSON_PREFIX) || s.confirmedBy >= 2 || s.archive)
     .sort((a, b) => b.score - a.score);
   return { items: inRegion.slice(0, prefs.count), available: inRegion.length };
 }
@@ -119,7 +119,7 @@ export function selectCards(stories, prefs, regionId) {
 // A category tab: must-know stories (confirmed by 2+ outlets) in that category, from anywhere.
 export function selectTopic(stories, prefs, topicId) {
   const matched = stories
-    .filter((s) => s.confirmedBy >= 2 && s.topics.includes(topicId))
+    .filter((s) => (s.confirmedBy >= 2 || s.archive) && s.topics.includes(topicId))
     .sort((a, b) => b.score - a.score);
   return { items: matched.slice(0, prefs.count), available: matched.length };
 }
@@ -144,24 +144,9 @@ export function overlap(a, b) {
   return common / Math.min(a.size, b.size);
 }
 
-// Two headlines describe the same story when they share at least 3 meaningful words
-// and most of the shorter headline's words.
-function sameStory(a, b) {
-  if (a.size < 3 || b.size < 3) return false;
-  let common = 0;
-  for (const w of a) if (b.has(w)) common++;
-  return common >= 3 && common / Math.min(a.size, b.size) >= 0.6;
-}
-
-// Builds a test for "already read". entries: [{ id, title }] saved from earlier swipes.
-// A story is read if its id is in the list, or its headline is the same story as a read one.
+// Builds a test for "already read" or "already in the stack". entries: [{ id, title }].
+// A story matches only by its own id. Headlines are never compared: shared words do not make two stories the same.
 export function readFilter(entries = []) {
   const ids = new Set(entries.map((e) => e.id));
-  const titles = entries.map((e) => keywordSet(e.title)).filter((s) => s.size >= 3);
-  return (story) => {
-    if (ids.has(story.id)) return true;
-    if (!titles.length) return false;
-    const words = keywordSet(story.title);
-    return titles.some((t) => sameStory(t, words));
-  };
+  return (story) => ids.has(story.id);
 }
