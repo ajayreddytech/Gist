@@ -496,17 +496,9 @@ function renderStage() {
   const total = (state.stack?.tabs?.[state.current] || []).length;
   $('#progress').textContent = total ? `${stack.length} to read · ${regionLabel(state.current)}` : '';
 
-  if (!total) {
-    const msg = isTopicTab(state.current)
-      ? 'No must-know headlines in this category for your time frame yet.'
-      : state.prefs.mustKnow
-        ? 'No must-know headlines for this place in your time frame yet. Try a longer time frame, or turn Must-know off.'
-        : 'No news for this place in your time frame yet.';
-    stage.replaceChildren(emptyState('\u{1F4ED}', 'No News To Show', msg));
-    return;
-  }
+  // The same empty box for every category and place: nothing to show, or everything read.
   if (!stack.length) {
-    stage.replaceChildren(emptyState('✅', 'You\'re all caught up!', 'You have read all the news for this place today. More news comes in every day.', true));
+    stage.replaceChildren(emptyState('\u{1F4ED}', 'No News To Show', 'No headlines for this place in your time frame yet. Try a longer time frame, or turn Must-know off.', true));
     return;
   }
   const cards = [];
