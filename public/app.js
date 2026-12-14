@@ -25,6 +25,7 @@ const state = {
   read: [],          // stories already read, kept across days: [{ id, title, d }]
   isRead: null,      // test for "already read", rebuilt when read changes
   stack: null,       // the cards to read, per category: { start, hours, tabs: { tab: [item] }, updated }
+  readReady: false,  // true once the read list is known (the account's list is loaded, or the reader is signed out)
 };
 
 // ---------- small helpers ----------
@@ -216,7 +217,7 @@ async function loadNews({ quiet = false } = {}) {
     if (!quiet) setState(`Could not load the news: ${err.message}`, true);
     return;
   }
-  if (state.stories.length) { ensureCycle(); }
+  if (state.stories.length && state.readReady) ensureCycle(); // a new cycle waits until the read list is known
   renderTabs();
   renderStage();
   renderStatus();
@@ -1120,8 +1121,18 @@ async function applyCloud(cloud, { first = false } = {}) {
     writeDevice();
   } else if (first || cloudAt < state.prefsAt) {
     // This device has the latest choices (changed while signed out, or before sign-in finished): keep them in the account.
-    await saveCloudUser(state.user.uid, { prefs: state.prefs, prefsAt: state.prefsAt });
+    saveCloudUser(state.user.uid, { prefs: state.prefs, prefsAt: state.prefsAt }).catch((err) => console.error('[gist] settings not saved', err));
   }
+  // Read stories first: keep everything read on any device (the account list and this device's list, merged).
+  // Compared with this device's list: on a fresh open this device's list is empty, so the account's list must be taken in.
+  const cloudRead = cloud.read || [];
+  const merged = mergeRead(cloudRead, state.read);
+  if (merged.length !== state.read.length || merged.some((e, i) => e.id !== state.read[i]?.id)) {
+    changed = true;
+    setRead(merged);
+    if (merged.length !== cloudRead.length) saveRead();
+  }
+  state.readReady = true;
   // Cards to read (the cycle stack): whichever copy was changed last is kept, and the account is updated to match.
   const cloudStack = cloud.stack;
   if (cloudStack?.tabs && (cloudStack.updated || 0) > (state.stack?.updated || 0)) {
@@ -1129,17 +1140,9 @@ async function applyCloud(cloud, { first = false } = {}) {
     writeStackDevice();
     changed = true;
   } else if (state.stack && (!cloudStack || (cloudStack.updated || 0) < state.stack.updated)) {
-    await saveCloudUser(state.user.uid, { stack: state.stack });
+    saveCloudUser(state.user.uid, { stack: state.stack }).catch((err) => console.error('[gist] cards not saved', err));
   }
-  // Read stories: keep everything read on any device (the account list and this device's list, merged).
-  const cloudRead = cloud.read || [];
-  const merged = mergeRead(cloudRead, state.read);
-  // Compared with this device's list: on a fresh open this device's list is empty, so the account's list must be taken in.
-  if (merged.length !== state.read.length || merged.some((e, i) => e.id !== state.read[i]?.id)) {
-    changed = true;
-    setRead(merged);
-    if (merged.length !== cloudRead.length) saveRead();
-  }
+  if (state.stories.length) ensureCycle();
   if (!changed) return; // nothing new: leave the cards alone (a swipe in progress is not interrupted)
   renderTabs();
   renderStage();
@@ -1150,7 +1153,11 @@ async function onAuthChange(user) {
   state.user = user;
   renderAccount();
   if (stopWatching) { stopWatching(); stopWatching = null; }
-  if (!user) return;                          // signed out: the settings stay on this device
+  if (!user) {                                // signed out: the settings and cards stay on this device
+    state.readReady = true;
+    if (state.stories.length) { ensureCycle(); renderTabs(); renderStage(); renderStatus(); }
+    return;
+  }
   try {
     await applyCloud(await loadCloudUser(user.uid) || {}, { first: true });
     // Live: changes made on another device show up here straight away.
