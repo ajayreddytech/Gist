@@ -493,8 +493,7 @@ function renderStage() {
   }
 
   const stack = pendingFor(state.current);
-  const total = (state.stack?.tabs?.[state.current] || []).length;
-  $('#progress').textContent = total ? `${stack.length} to read · ${regionLabel(state.current)}` : '';
+  $('#progress').textContent = ''; // no "N to read" line for any category
 
   // The same empty box for every category and place: nothing to show, or everything read.
   if (!stack.length) {
