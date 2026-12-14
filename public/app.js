@@ -24,6 +24,7 @@ const state = {
   user: null,        // signed-in user, or null
   read: [],          // stories already read, kept across days: [{ id, title, d }]
   isRead: null,      // test for "already read", rebuilt when read changes
+  stack: null,       // the cards to read, per category: { start, hours, tabs: { tab: [item] }, updated }
 };
 
 // ---------- small helpers ----------
@@ -58,6 +59,53 @@ function markRead(item) {
   if (isRead(item)) return;
   setRead([...state.read, { id: item.id, title: item.title || '', link: item.link || '', d: state.date }]);
   saveRead();
+}
+
+// ---------- cycles: one time frame is one cycle. Unread cards carry over; each new cycle's cards go at the back ----------
+const STACK_KEY = 'gist.stack';
+const STACK_LIMIT = 300;   // cards kept per category
+
+function readStackDevice() {
+  try { return JSON.parse(localStorage.getItem(STACK_KEY) || 'null'); } catch { return null; }
+}
+
+function writeStackDevice() {
+  try { localStorage.setItem(STACK_KEY, JSON.stringify(state.stack)); } catch { /* full storage: the account copy still works */ }
+}
+
+function saveStack() {
+  state.stack.updated = Date.now();
+  writeStackDevice();
+  if (state.user) saveCloudUser(state.user.uid, { stack: state.stack }).catch((err) => console.error('[gist] cards not saved', err));
+}
+
+// The unread cards for one category, in order.
+function pendingFor(tab) {
+  return (state.stack?.tabs?.[tab] || []).filter((s) => !isRead(s));
+}
+
+// Starts a new cycle: unread cards from earlier cycles stay, and this cycle's cards go at the back of each category.
+function startCycle() {
+  const now = Date.now();
+  const tabs = {};
+  const queued = new Set();
+  for (const [tab, list] of Object.entries(state.stack?.tabs || {})) {
+    tabs[tab] = list.filter((s) => !isRead(s));
+    for (const s of tabs[tab]) queued.add(s.id);
+  }
+  for (const tab of shownRegions()) {
+    const fresh = feedFor(tab).items.filter((s) => !isRead(s) && !queued.has(s.id));
+    for (const s of fresh) queued.add(s.id);
+    tabs[tab] = [...(tabs[tab] || []), ...fresh].slice(0, STACK_LIMIT);
+  }
+  state.stack = { start: now, hours: state.prefs.hours, tabs, updated: now };
+  saveStack();
+}
+
+// A new cycle starts when the time frame has passed or the time frame was changed.
+function ensureCycle() {
+  const s = state.stack;
+  if (!s || s.hours !== state.prefs.hours || Date.now() - s.start >= s.hours * 36e5) startCycle();
 }
 
 function api(path, opts) {
@@ -144,6 +192,7 @@ async function init() {
   const device = readDevice();
   applyPrefs(device?.prefs || DEFAULT_PREFS);
   state.prefsAt = device?.at || 0;
+  state.stack = readStackDevice();
   await loadNews();
   if (newsIsStale()) refreshNews(); // older than an hour: fetch fresh stories in the background
   await startAccount();
@@ -167,6 +216,7 @@ async function loadNews({ quiet = false } = {}) {
     if (!quiet) setState(`Could not load the news: ${err.message}`, true);
     return;
   }
+  if (state.stories.length) { ensureCycle(); }
   renderTabs();
   renderStage();
   renderStatus();
@@ -223,7 +273,7 @@ function feedFor(region) {
 
 // The cards still to read in one tab (read stories are left out).
 function unseenItems(region) {
-  return feedFor(region).items.filter((s) => !isRead(s));
+  return pendingFor(region);
 }
 
 // The icon on a tab: an icon for categories, the initials for people, the place code otherwise.
@@ -411,13 +461,9 @@ function renderStage() {
     return;
   }
 
-  const feed = feedFor(state.current);
-  const total = feed.items.length;
-  const stack = feed.items.filter((s) => !isRead(s));
-  const note = feed.available < state.prefs.count && feed.available > 0 && hasFilters()
-    ? ` · only ${feed.available} matched`
-    : '';
-  $('#progress').textContent = total ? `${stack.length} to read · ${regionLabel(state.current)}${note}` : '';
+  const stack = pendingFor(state.current);
+  const total = (state.stack?.tabs?.[state.current] || []).length;
+  $('#progress').textContent = total ? `${stack.length} to read · ${regionLabel(state.current)}` : '';
 
   if (!total) {
     const msg = isTopicTab(state.current)
@@ -1076,10 +1122,20 @@ async function applyCloud(cloud, { first = false } = {}) {
     // This device has the latest choices (changed while signed out, or before sign-in finished): keep them in the account.
     await saveCloudUser(state.user.uid, { prefs: state.prefs, prefsAt: state.prefsAt });
   }
+  // Cards to read (the cycle stack): whichever copy was changed last is kept, and the account is updated to match.
+  const cloudStack = cloud.stack;
+  if (cloudStack?.tabs && (cloudStack.updated || 0) > (state.stack?.updated || 0)) {
+    state.stack = cloudStack;
+    writeStackDevice();
+    changed = true;
+  } else if (state.stack && (!cloudStack || (cloudStack.updated || 0) < state.stack.updated)) {
+    await saveCloudUser(state.user.uid, { stack: state.stack });
+  }
   // Read stories: keep everything read on any device (the account list and this device's list, merged).
   const cloudRead = cloud.read || [];
   const merged = mergeRead(cloudRead, state.read);
-  if (merged.length !== cloudRead.length || merged.some((e, i) => e.id !== cloudRead[i]?.id)) {
+  // Compared with this device's list: on a fresh open this device's list is empty, so the account's list must be taken in.
+  if (merged.length !== state.read.length || merged.some((e, i) => e.id !== state.read[i]?.id)) {
     changed = true;
     setRead(merged);
     if (merged.length !== cloudRead.length) saveRead();
