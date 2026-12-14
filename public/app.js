@@ -445,7 +445,8 @@ function renderTabs() {
       },
     }, [
       tabIcon(id),
-      el('span', { class: 'n', text: left ? `${left}` : '✓' }),
+      // Nothing is shown in the count until the read list is known, so the count never changes on opening.
+      state.readReady ? el('span', { class: 'n', text: left ? `${left}` : '✓' }) : null,
     ]);
   }));
 }
@@ -481,7 +482,7 @@ function renderStage() {
 
   // Cards wait until the read list is known, so cards already read are not shown first and then removed.
   if (!state.readReady) {
-    stage.replaceChildren(el('div', { class: 'state' }, el('p', { text: 'Loading your news…' })));
+    stage.replaceChildren();
     $('#progress').textContent = '';
     return;
   }
