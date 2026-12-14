@@ -1078,7 +1078,8 @@ $('#prefsForm').addEventListener('submit', async (e) => {
     }
     // Saving the settings starts the cards fresh: only the new time frame and card count are shown,
     // not cards carried over from earlier settings.
-    state.stack = null;
+    // An empty stack marked newer than anything saved, so the old copy from the account cannot come back.
+    state.stack = { start: 0, hours: -1, tabs: {}, updated: Date.now() };
     await savePrefs({ regions, mustKnow: draft.mustKnow, topics, count, hours, sites: draft.sites, people: draft.people, order: state.prefs.order });
     closeSettings(); // go back to the cards straight away
     renderTabs();
